@@ -1,0 +1,249 @@
+import React, { useState, useEffect } from 'react';
+import './RecipeForm.css';
+import ManualTextInput from './ManualTextInput';
+
+function RecipeForm({ recipe, onSubmit, onCancel }) {
+  const [formData, setFormData] = useState({
+    title: '',
+    ingredients: '',
+    instructions: '',
+    source_url: '',
+    image_url: '',
+    tags: '',
+    notes: ''
+  });
+  const [extracting, setExtracting] = useState(false);
+  const [showManualInput, setShowManualInput] = useState(false);
+  const [manualInputData, setManualInputData] = useState(null);
+
+  useEffect(() => {
+    if (recipe) {
+      setFormData(recipe);
+    }
+  }, [recipe]);
+
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    setFormData(prev => ({
+      ...prev,
+      [name]: value
+    }));
+  };
+
+  const handleExtract = async () => {
+    if (!formData.source_url) {
+      alert('Please enter a URL first');
+      return;
+    }
+
+    setExtracting(true);
+    try {
+      const response = await fetch('http://localhost:5000/api/extract', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ url: formData.source_url }),
+      });
+
+      if (response.ok) {
+        const extracted = await response.json();
+        
+        // Check for token limit errors
+        if (extracted.error && extracted.error.includes('Token limit exceeded')) {
+          alert(`🚨 Token Limit Hit!\n\n${extracted.error}\n\nPlease wait before trying again or adjust your limits.`);
+          return;
+        }
+        
+        // Check if manual input is required (Instagram case)
+        if (extracted.manual_input_required) {
+          // Show the manual input component instead of filling the form
+          setShowManualInput(true);
+          setManualInputData(extracted);
+          return;
+        }
+        
+        setFormData(prev => ({
+          ...prev,
+          title: extracted.title || prev.title,
+          ingredients: extracted.ingredients || prev.ingredients,
+          instructions: extracted.instructions || prev.instructions,
+          image_url: extracted.image_url || prev.image_url,
+          notes: extracted.notes || prev.notes
+        }));
+      } else {
+        const errorData = await response.json().catch(() => ({}));
+        
+        if (response.status === 429) {
+          // Token limit exceeded
+          alert(`🚨 Token Limit Exceeded!\n\n${errorData.error || 'Request blocked due to token limits'}\n\nPlease wait before trying again.`);
+        } else {
+          alert('Could not extract recipe. You can still add it manually!');
+        }
+      }
+    } catch (error) {
+      console.error('Error extracting recipe:', error);
+      alert('Error extracting recipe. Please add details manually.');
+    } finally {
+      setExtracting(false);
+    }
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (!formData.title.trim()) {
+      alert('Please enter a recipe title');
+      return;
+    }
+    onSubmit(formData);
+  };
+
+  // Show manual input component for Instagram/Pinterest
+  if (showManualInput) {
+    return (
+      <ManualTextInput
+        url={formData.source_url}
+        onExtract={(result) => {
+          setFormData(prev => ({
+            ...prev,
+            title: result.title || prev.title,
+            ingredients: result.ingredients || prev.ingredients,
+            instructions: result.instructions || prev.instructions,
+            image_url: result.image_url || prev.image_url,
+            notes: result.notes || prev.notes
+          }));
+          setShowManualInput(false);
+          setManualInputData(null);
+        }}
+        onCancel={() => {
+          setShowManualInput(false);
+          setManualInputData(null);
+        }}
+      />
+    );
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="recipe-form">
+      <h2>{recipe ? 'Edit Recipe' : 'Add New Recipe'}</h2>
+      
+      <div className="form-group">
+        <label htmlFor="source_url">Recipe URL (Instagram, Pinterest, Website)</label>
+        <div className="url-input-group">
+          <input
+            type="url"
+            id="source_url"
+            name="source_url"
+            value={formData.source_url}
+            onChange={handleChange}
+            placeholder="https://instagram.com/reel/..."
+            className="form-input"
+          />
+          <button
+            type="button"
+            onClick={handleExtract}
+            disabled={extracting || !formData.source_url}
+            className="btn btn-secondary extract-btn"
+          >
+            {extracting ? '⏳ Extracting...' : '✨ Extract'}
+          </button>
+        </div>
+        <small>Paste a link and click Extract to auto-fill recipe details</small>
+      </div>
+
+      <div className="form-group">
+        <label htmlFor="title">Recipe Title *</label>
+        <input
+          type="text"
+          id="title"
+          name="title"
+          value={formData.title}
+          onChange={handleChange}
+          placeholder="e.g., Chicken Caesar Salad"
+          required
+          className="form-input"
+        />
+      </div>
+
+      <div className="form-group">
+        <label htmlFor="ingredients">Ingredients</label>
+        <textarea
+          id="ingredients"
+          name="ingredients"
+          value={formData.ingredients}
+          onChange={handleChange}
+          placeholder="Enter ingredients, one per line..."
+          rows="8"
+          className="form-textarea"
+        />
+        <small>Enter each ingredient on a new line</small>
+      </div>
+
+      <div className="form-group">
+        <label htmlFor="instructions">Instructions</label>
+        <textarea
+          id="instructions"
+          name="instructions"
+          value={formData.instructions}
+          onChange={handleChange}
+          placeholder="Enter cooking instructions..."
+          rows="8"
+          className="form-textarea"
+        />
+      </div>
+
+      <div className="form-group">
+        <label htmlFor="image_url">Image URL</label>
+        <input
+          type="url"
+          id="image_url"
+          name="image_url"
+          value={formData.image_url}
+          onChange={handleChange}
+          placeholder="https://..."
+          className="form-input"
+        />
+      </div>
+
+      <div className="form-group">
+        <label htmlFor="tags">Tags</label>
+        <input
+          type="text"
+          id="tags"
+          name="tags"
+          value={formData.tags}
+          onChange={handleChange}
+          placeholder="e.g., quick, healthy, chicken"
+          className="form-input"
+        />
+        <small>Separate tags with commas</small>
+      </div>
+
+      <div className="form-group">
+        <label htmlFor="notes">Notes</label>
+        <textarea
+          id="notes"
+          name="notes"
+          value={formData.notes}
+          onChange={handleChange}
+          placeholder="Any additional notes..."
+          rows="3"
+          className="form-textarea"
+        />
+      </div>
+
+      <div className="form-actions">
+        <button type="submit" className="btn btn-primary">
+          {recipe ? 'Update Recipe' : 'Add Recipe'}
+        </button>
+        <button type="button" onClick={onCancel} className="btn btn-secondary">
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export default RecipeForm;
+
+

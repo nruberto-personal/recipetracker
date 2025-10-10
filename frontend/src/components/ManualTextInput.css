@@ -1,0 +1,104 @@
+.manual-text-input {
+  background: white;
+  border-radius: 12px;
+  padding: 2rem;
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+}
+
+.manual-input-header {
+  margin-bottom: 2rem;
+}
+
+.manual-input-header h3 {
+  color: #333;
+  margin-bottom: 0.5rem;
+}
+
+.manual-input-header p {
+  color: #666;
+  margin: 0;
+}
+
+.input-sections {
+  margin-bottom: 2rem;
+}
+
+.input-section {
+  margin-bottom: 1.5rem;
+}
+
+.input-section label {
+  display: block;
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+  color: #333;
+}
+
+.text-input {
+  width: 100%;
+  padding: 1rem;
+  border: 2px solid #e5e7eb;
+  border-radius: 8px;
+  font-size: 1rem;
+  font-family: inherit;
+  resize: vertical;
+  transition: all 0.3s ease;
+}
+
+.text-input:focus {
+  outline: none;
+  border-color: #667eea;
+  box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+}
+
+.input-section small {
+  display: block;
+  margin-top: 0.5rem;
+  color: #666;
+  font-size: 0.875rem;
+}
+
+.manual-input-actions {
+  display: flex;
+  gap: 1rem;
+  margin-bottom: 2rem;
+  padding-top: 1.5rem;
+  border-top: 2px solid #e5e7eb;
+}
+
+.manual-input-actions button {
+  flex: 1;
+}
+
+.help-text {
+  background: #f8fafc;
+  border-radius: 8px;
+  padding: 1.5rem;
+  border-left: 4px solid #667eea;
+}
+
+.help-text h4 {
+  color: #333;
+  margin-bottom: 1rem;
+}
+
+.help-text ul {
+  margin: 0;
+  padding-left: 1.5rem;
+}
+
+.help-text li {
+  color: #666;
+  margin-bottom: 0.5rem;
+  line-height: 1.5;
+}
+
+@media (max-width: 768px) {
+  .manual-text-input {
+    padding: 1rem;
+  }
+  
+  .manual-input-actions {
+    flex-direction: column;
+  }
+}
