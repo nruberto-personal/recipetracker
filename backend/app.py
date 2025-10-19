@@ -66,6 +66,14 @@ def get_recipes():
     
     return jsonify([dict(recipe) for recipe in recipes])
 
+def _sanitize_field(value):
+    """Convert any field to string for database storage"""
+    if value is None:
+        return ''
+    if isinstance(value, list):
+        return '\n'.join(str(item) for item in value)
+    return str(value)
+
 @app.route('/api/recipes', methods=['POST'])
 def add_recipe():
     """Add a new recipe"""
@@ -83,13 +91,13 @@ def add_recipe():
         INSERT INTO recipes (title, ingredients, instructions, source_url, image_url, tags, notes)
         VALUES (?, ?, ?, ?, ?, ?, ?)
     ''', (
-        data.get('title', 'Untitled Recipe'),
-        data.get('ingredients', ''),
-        data.get('instructions', ''),
-        data.get('source_url', ''),
-        data.get('image_url', ''),
-        data.get('tags', ''),
-        data.get('notes', '')
+        _sanitize_field(data.get('title', 'Untitled Recipe')),
+        _sanitize_field(data.get('ingredients', '')),
+        _sanitize_field(data.get('instructions', '')),
+        _sanitize_field(data.get('source_url', '')),
+        _sanitize_field(data.get('image_url', '')),
+        _sanitize_field(data.get('tags', '')),
+        _sanitize_field(data.get('notes', ''))
     ))
     db.commit()
     

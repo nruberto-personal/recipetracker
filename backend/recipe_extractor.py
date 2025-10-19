@@ -5,6 +5,7 @@ from urllib.parse import urlparse
 import json
 import os
 from ai_recipe_extractor import AIRecipeExtractor
+from instagram_api import get_instagram_api
 
 def extract_recipe(url):
     """
@@ -22,47 +23,74 @@ def extract_recipe(url):
 
 def extract_from_instagram_enhanced(url):
     """
-    Enhanced Instagram extraction using API + AI with exact text preservation
+    Enhanced Instagram extraction using authenticated API + AI with exact text preservation
     """
     try:
         # Initialize AI extractor
         ai_extractor = AIRecipeExtractor()
         
-        # Use AI-only approach - no API needed
-        print("Using AI-only extraction for Instagram...")
+        print("Using authenticated Instagram API extraction...")
+
+        # Attempt to fetch caption and media via authenticated API
+        ig_api = get_instagram_api()
+        data = ig_api.fetch_reel_data(url)
+
+        # Handle authentication errors
+        if not data.get('is_authenticated'):
+            return {
+                'title': 'Instagram Recipe',
+                'ingredients': '',
+                'instructions': '',
+                'source_url': url,
+                'image_url': '',
+                'notes': f'⚠️ {data.get("error", "Instagram authentication failed")}',
+                'manual_input_required': False
+            }
         
-        # For Instagram, we'll extract what we can from the URL and ask user for text
-        # This is much simpler and doesn't require API access
-        
-        # Try to get basic info from the URL (post ID, etc.)
-        post_id = url.split('/')[-2] if url.endswith('/') else url.split('/')[-1]
-        post_id = post_id.split('?')[0]
-        
-        # Return a prompt for manual input with enhanced instructions
+        # Handle API errors
+        if data.get('error'):
+            return {
+                'title': 'Instagram Recipe',
+                'ingredients': '',
+                'instructions': '',
+                'source_url': url,
+                'image_url': data.get('image_url', ''),
+                'notes': f'⚠️ {data["error"]}',
+                'manual_input_required': False
+            }
+
+        caption = (data.get('caption') or '').strip()
+        comments = data.get('comments', [])
+        image_url = data.get('image_url', '')
+        video_url = data.get('video_url', '')
+
+        # If we got a caption, run the AI Instagram hierarchy
+        if caption:
+            print(f"Instagram API: Got caption ({len(caption)} chars) and {len(comments)} author comments")
+            
+            result = ai_extractor.extract_from_instagram_hierarchy(
+                caption=caption,
+                pinned_comments=comments,
+                video_description=caption  # For now, use caption as video description
+            )
+            result['source_url'] = url
+            if image_url:
+                result['image_url'] = image_url
+            if video_url:
+                result['video_url'] = video_url
+            result['ai_processed'] = True
+            return result
+
+        # If no caption found, provide graceful fallback
         return {
-            'title': f'Instagram Recipe - {post_id}',
+            'title': 'Instagram Recipe',
             'ingredients': '',
             'instructions': '',
             'source_url': url,
-            'image_url': '',
-            'notes': '''📱 Instagram Recipe Extraction
-
-Please copy and paste the following in order:
-1. Instagram Caption (the main post text)
-2. Any Pinned Comments from the author (look for recipe details in comments)
-
-The AI will then:
-✅ Extract EXACT text from caption first
-✅ Check pinned comments for missing ingredients/instructions  
-✅ Use video analysis + public knowledge to complete any missing info
-✅ Handle edge cases like missing quantities automatically
-
-Click "Extract" after pasting the text to process with AI.''',
-            'manual_input_required': True
+            'image_url': image_url,
+            'notes': 'No caption found on this reel. You can still add the recipe manually.',
+            'manual_input_required': False
         }
-        
-        # This code is no longer reached, but keeping for structure
-        pass
         
     except Exception as e:
         print(f"Error in enhanced Instagram extraction: {e}")
