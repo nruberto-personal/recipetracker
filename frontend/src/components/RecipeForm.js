@@ -13,8 +13,9 @@ function RecipeForm({ recipe, onSubmit, onCancel }) {
     notes: ''
   });
   const [extracting, setExtracting] = useState(false);
+  const [statusMessage, setStatusMessage] = useState('');
+  const [lastTriedUrl, setLastTriedUrl] = useState('');
   const [showManualInput, setShowManualInput] = useState(false);
-  const [manualInputData, setManualInputData] = useState(null);
 
   useEffect(() => {
     if (recipe) {
@@ -37,6 +38,7 @@ function RecipeForm({ recipe, onSubmit, onCancel }) {
     }
 
     setExtracting(true);
+    setStatusMessage('Auto-extracting recipe…');
     try {
       const response = await fetch('http://localhost:5000/api/extract', {
         method: 'POST',
@@ -59,7 +61,6 @@ function RecipeForm({ recipe, onSubmit, onCancel }) {
         if (extracted.manual_input_required) {
           // Show the manual input component instead of filling the form
           setShowManualInput(true);
-          setManualInputData(extracted);
           return;
         }
         
@@ -86,6 +87,7 @@ function RecipeForm({ recipe, onSubmit, onCancel }) {
       alert('Error extracting recipe. Please add details manually.');
     } finally {
       setExtracting(false);
+      setStatusMessage('');
     }
   };
 
@@ -97,6 +99,24 @@ function RecipeForm({ recipe, onSubmit, onCancel }) {
     }
     onSubmit(formData);
   };
+
+  // Debounced auto-extraction on Instagram URL paste
+  useEffect(() => {
+    const url = formData.source_url || '';
+    if (!url) return;
+    const isInstagram = /instagram\.com\/reel\//i.test(url);
+    if (!isInstagram) return;
+    if (extracting) return;
+    if (lastTriedUrl === url) return;
+
+    const timer = setTimeout(() => {
+      setLastTriedUrl(url);
+      handleExtract();
+    }, 700); // debounce
+
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formData.source_url, extracting, lastTriedUrl]);
 
   // Show manual input component for Instagram/Pinterest
   if (showManualInput) {
@@ -113,11 +133,9 @@ function RecipeForm({ recipe, onSubmit, onCancel }) {
             notes: result.notes || prev.notes
           }));
           setShowManualInput(false);
-          setManualInputData(null);
         }}
         onCancel={() => {
           setShowManualInput(false);
-          setManualInputData(null);
         }}
       />
     );
@@ -148,6 +166,9 @@ function RecipeForm({ recipe, onSubmit, onCancel }) {
             {extracting ? '⏳ Extracting...' : '✨ Extract'}
           </button>
         </div>
+        {statusMessage && (
+          <small>{statusMessage}</small>
+        )}
         <small>Paste a link and click Extract to auto-fill recipe details</small>
       </div>
 
