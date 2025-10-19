@@ -364,14 +364,14 @@ class AIRecipeExtractor:
             # Merge caption with comments
             merged = self._merge_caption_with_comments(caption_result, comments_result, missing_recipe, missing_instructions)
             
-            # If still missing info, use video + public knowledge
+            # If still missing info, mark clearly and return partial result
             if merged['missing_info'] != 'None':
-                return self._complete_with_video_analysis(merged, video_description, caption)
+                return self._mark_incomplete_extraction(merged, caption)
             
             return merged
         
-        # Step 3: If no comments, use video + public knowledge for missing parts
-        return self._complete_with_video_analysis(caption_result, video_description, caption)
+        # Step 3: If no comments, mark what's missing and return partial result
+        return self._mark_incomplete_extraction(caption_result, caption)
     
     def _handle_empty_caption(self, caption: str, pinned_comments: List[str], video_description: str) -> Dict:
         """Handle case where caption has neither recipe nor instructions"""
@@ -384,9 +384,22 @@ class AIRecipeExtractor:
             # If comments provide complete recipe, return it
             if comments_result['missing_info'] == 'None':
                 return comments_result
+            
+            # If comments are incomplete, mark and return
+            return self._mark_incomplete_extraction(comments_result, caption)
         
-        # Step 2: Use video analysis + public knowledge
-        return self._extract_from_video_with_public_knowledge(caption, video_description)
+        # Step 2: No caption or comments with recipe info - mark as completely missing
+        return {
+            'title': 'Instagram Recipe (Incomplete)',
+            'ingredients': '[MISSING - Not found in caption or comments]',
+            'instructions': '[MISSING - Not found in caption or comments]',
+            'missing_info': 'ingredients, instructions',
+            'confidence': 0.0,
+            'source_text_used': 'none',
+            'extraction_method': 'incomplete',
+            'notes': '⚠️ Video analysis will be available in a future update. You can manually add the recipe details.',
+            'ai_processed': True
+        }
     
     def _extract_from_pinned_comments(self, pinned_comments: List[str], missing_recipe: bool, missing_instructions: bool) -> Dict:
         """Extract recipe from pinned comments, focusing on missing information"""
@@ -467,105 +480,59 @@ class AIRecipeExtractor:
         
         return merged
     
+    def _mark_incomplete_extraction(self, partial_result: Dict, caption: str) -> Dict:
+        """Mark incomplete extraction with clear messaging instead of AI hallucination"""
+        result = partial_result.copy()
+        
+        # Determine what's missing
+        missing_items = []
+        if not result.get('ingredients') or result.get('ingredients') == '':
+            result['ingredients'] = '[MISSING - Not found in caption or comments]'
+            missing_items.append('ingredients')
+        
+        if not result.get('instructions') or result.get('instructions') == '':
+            result['instructions'] = '[MISSING - Not found in caption or comments]'
+            missing_items.append('instructions')
+        
+        # Build clear notes
+        missing_text = ' and '.join(missing_items)
+        result['notes'] = f'⚠️ {missing_text.capitalize()} not found in caption or pinned comments. Video analysis will be available in a future update. You can manually add the missing information.'
+        
+        result['missing_info'] = ', '.join(missing_items)
+        result['extraction_method'] = 'incomplete'
+        result['ai_processed'] = True
+        
+        return result
+    
     def _complete_with_video_analysis(self, partial_result: Dict, video_description: str, caption: str) -> Dict:
-        """Complete missing recipe information using video analysis + public knowledge"""
-        
-        missing_recipe = not partial_result.get('ingredients')
-        missing_instructions = not partial_result.get('instructions')
-        
-        prompt = f"""
-        Complete this partial recipe using video analysis and public cooking knowledge.
-        
-        Current recipe information:
-        Title: {partial_result.get('title', 'Unknown')}
-        Ingredients: {partial_result.get('ingredients', 'MISSING')}
-        Instructions: {partial_result.get('instructions', 'MISSING')}
-        
-        Instagram caption: "{caption}"
-        Video description: "{video_description}"
-        
-        Missing: {', '.join(['ingredients' if missing_recipe else '', 'instructions' if missing_instructions else '']).strip(', ')}
-        
-        Using the video description and public cooking knowledge, provide the missing information:
-        - If ingredients are missing: determine appropriate ingredients and quantities for this type of recipe
-        - If instructions are missing: determine appropriate cooking steps
-        - If quantities are missing: provide typical quantities/ratios based on public knowledge
-        
-        Return JSON with:
-        - title: Recipe name
-        - ingredients: Complete ingredient list with quantities (one per line, separated by \\n)
-        - instructions: Complete step-by-step instructions (each step separated by \\n\\n for readability)
-        - confidence: Your confidence level (0-1)
-        - source_text_used: "video_analysis + public_knowledge"
-        - missing_info: "None" (since we're completing everything)
-        - reasoning: How you determined the missing information
         """
+        PLACEHOLDER: Complete missing recipe information using video analysis + public knowledge
         
-        try:
-            response = self.client.chat.completions.create(
-                model="gpt-4o-mini",  # 200x cheaper than GPT-4, excellent for recipe extraction
-                messages=[
-                    {"role": "system", "content": "You are a cooking expert. Use video analysis and public cooking knowledge to complete missing recipe information. Always return valid JSON."},
-                    {"role": "user", "content": prompt}
-                ],
-                temperature=0.2,
-                response_format={"type": "json_object"}
-            )
-            
-            result = response.choices[0].message.content
-            parsed = self._parse_ai_response(result, f"{caption}\n{video_description}")
-            parsed['source_text_used'] = 'video_analysis + public_knowledge'
-            parsed['missing_info'] = 'None'
-            return parsed
-            
-        except Exception as e:
-            print(f"Video completion error: {e}")
-            return partial_result
+        This will be implemented in Phase 2 with actual video frame extraction.
+        For now, we mark incomplete extractions clearly instead of hallucinating.
+        """
+        print("Video analysis not yet implemented - marking extraction as incomplete")
+        return self._mark_incomplete_extraction(partial_result, caption)
     
     def _extract_from_video_with_public_knowledge(self, caption: str, video_description: str) -> Dict:
-        """Extract complete recipe from video using public knowledge"""
-        
-        prompt = f"""
-        Analyze this Instagram video and determine the complete recipe using public cooking knowledge.
-        
-        Caption: "{caption}"
-        Video description: "{video_description}"
-        
-        Based on the video content and public cooking knowledge, determine:
-        - What ingredients are being used
-        - Appropriate quantities/ratios for a typical serving
-        - Step-by-step cooking instructions
-        
-        Return JSON with:
-        - title: Recipe name (infer from video content)
-        - ingredients: Complete ingredient list with typical quantities (one per line, separated by \\n)
-        - instructions: Complete step-by-step cooking instructions (each step separated by \\n\\n for easy reading)
-        - confidence: Your confidence level (0-1)
-        - source_text_used: "video_analysis + public_knowledge"
-        - missing_info: "None"
-        - reasoning: How you determined the ingredients and instructions
         """
+        PLACEHOLDER: Extract complete recipe from video using public knowledge
         
-        try:
-            response = self.client.chat.completions.create(
-                model="gpt-4o-mini",  # 200x cheaper than GPT-4, excellent for recipe extraction
-                messages=[
-                    {"role": "system", "content": "You are a cooking expert. Analyze video content and use public cooking knowledge to determine complete recipes. Always return valid JSON."},
-                    {"role": "user", "content": prompt}
-                ],
-                temperature=0.2,
-                response_format={"type": "json_object"}
-            )
-            
-            result = response.choices[0].message.content
-            parsed = self._parse_ai_response(result, f"{caption}\n{video_description}")
-            parsed['source_text_used'] = 'video_analysis + public_knowledge'
-            parsed['missing_info'] = 'None'
-            return parsed
-            
-        except Exception as e:
-            print(f"Video extraction error: {e}")
-            return self._fallback_extraction(f"{caption}\n{video_description}")
+        This will be implemented in Phase 2 with actual video frame extraction.
+        For now, we mark extraction as incomplete instead of hallucinating.
+        """
+        print("Video analysis not yet implemented - marking extraction as incomplete")
+        return {
+            'title': 'Instagram Recipe (Incomplete)',
+            'ingredients': '[MISSING - Not found in caption or comments]',
+            'instructions': '[MISSING - Not found in caption or comments]',
+            'missing_info': 'ingredients, instructions',
+            'confidence': 0.0,
+            'source_text_used': 'none',
+            'extraction_method': 'incomplete',
+            'notes': '⚠️ Ingredients and instructions not found in caption or pinned comments. Video analysis will be available in a future update. You can manually add the recipe details.',
+            'ai_processed': True
+        }
     
     def _merge_results(self, primary: Dict, secondary: Dict) -> Dict:
         """Merge two extraction results intelligently (legacy method for compatibility)"""
