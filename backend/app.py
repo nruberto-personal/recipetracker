@@ -79,12 +79,17 @@ def add_recipe():
     """Add a new recipe"""
     data = request.json
     
-    # If a URL is provided, try to extract recipe data
-    if data.get('source_url'):
+    # Only extract if URL is provided AND recipe data is empty (not already extracted)
+    # This avoids redundant AI calls when user already clicked "Extract"
+    if data.get('source_url') and not data.get('ingredients'):
+        print("Extracting recipe from URL (data not yet extracted)...")
         extracted = extract_recipe(data['source_url'])
         if extracted:
             # Merge extracted data with provided data
             data = {**extracted, **data}
+    else:
+        if data.get('source_url') and data.get('ingredients'):
+            print("Skipping extraction - recipe already extracted")
     
     db = get_db()
     cursor = db.execute('''

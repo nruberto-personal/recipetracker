@@ -12,10 +12,10 @@ from typing import Dict, Tuple
 class TokenMonitor:
     def __init__(self):
         self.usage_file = 'token_usage.json'
-        self.daily_limit = int(os.getenv('DAILY_TOKEN_LIMIT', '100000'))  # Default: ~$20/day
-        self.hourly_limit = int(os.getenv('HOURLY_TOKEN_LIMIT', '20000'))  # Default: ~$4/hour
-        self.request_limit = int(os.getenv('REQUEST_TOKEN_LIMIT', '2000'))  # Default: ~$0.40/request
-        self.cost_per_1k_tokens = 0.03  # GPT-4 pricing (input tokens)
+        self.daily_limit = int(os.getenv('DAILY_TOKEN_LIMIT', '500000'))  # Default: ~$0.30/day with GPT-4o-mini
+        self.hourly_limit = int(os.getenv('HOURLY_TOKEN_LIMIT', '100000'))  # Default: ~$0.06/hour with GPT-4o-mini
+        self.request_limit = int(os.getenv('REQUEST_TOKEN_LIMIT', '10000'))  # Default: ~$0.006/request with GPT-4o-mini
+        self.cost_per_1k_tokens = 0.00015  # GPT-4o-mini pricing (input tokens - $0.150 per 1M)
         
         # Load existing usage data
         self.usage_data = self._load_usage_data()

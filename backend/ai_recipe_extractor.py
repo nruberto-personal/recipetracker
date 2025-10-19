@@ -56,12 +56,13 @@ class AIRecipeExtractor:
             prompt = self._build_extraction_prompt(text, source_type)
             
             response = self.client.chat.completions.create(
-                model="gpt-4",
+                model="gpt-4o-mini",  # 200x cheaper than GPT-4, excellent for recipe extraction
                 messages=[
-                    {"role": "system", "content": "You are a recipe extraction expert. Always preserve exact text from source."},
+                    {"role": "system", "content": "You are a recipe extraction expert. Always preserve exact text from source. Always return valid JSON."},
                     {"role": "user", "content": prompt}
                 ],
-                temperature=0.1  # Low temperature for consistency
+                temperature=0.1,  # Low temperature for consistency
+                response_format={"type": "json_object"}  # Force JSON output
             )
             
             # Record actual token usage
@@ -113,12 +114,13 @@ class AIRecipeExtractor:
             """
             
             response = self.client.chat.completions.create(
-                model="gpt-4",
+                model="gpt-4o-mini",  # 200x cheaper than GPT-4, excellent for recipe extraction
                 messages=[
-                    {"role": "system", "content": "You are a cooking expert. Analyze video content to determine recipes."},
+                    {"role": "system", "content": "You are a cooking expert. Analyze video content to determine recipes. Always return valid JSON."},
                     {"role": "user", "content": prompt}
                 ],
-                temperature=0.2
+                temperature=0.2,
+                response_format={"type": "json_object"}
             )
             
             # Record actual token usage
@@ -143,14 +145,16 @@ class AIRecipeExtractor:
         2. If text is unclear, mark as [UNCLEAR] but don't guess
         3. Maintain original formatting and quantities
         4. If information is missing, indicate what's missing
+        5. FORMAT INSTRUCTIONS: Separate each step with a blank line (use \\n\\n between steps) for readability
+        6. Keep ingredient list items separated by single newlines (\\n)
         
         Source text:
         {text}
         
         Return JSON with these fields:
         - title: Recipe name (or [NOT_FOUND] if not clear)
-        - ingredients: Exact ingredient list as written, one per line
-        - instructions: Exact instructions as written
+        - ingredients: Exact ingredient list as written, one per line (separated by \\n)
+        - instructions: Exact instructions as written, with each step separated by blank line (\\n\\n between steps for readability)
         - missing_info: What information is missing (ingredients, instructions, quantities, etc.)
         - confidence: Your confidence in the extraction (0-1)
         - source_text_used: Which parts of the source text you used
@@ -279,12 +283,13 @@ class AIRecipeExtractor:
         
         try:
             response = self.client.chat.completions.create(
-                model="gpt-4",
+                model="gpt-4o-mini",  # 200x cheaper than GPT-4, excellent for recipe extraction
                 messages=[
-                    {"role": "system", "content": "You are an expert at analyzing recipe content in Instagram captions. Be precise about what information is present."},
+                    {"role": "system", "content": "You are an expert at analyzing recipe content in Instagram captions. Be precise about what information is present. Always return valid JSON."},
                     {"role": "user", "content": prompt}
                 ],
-                temperature=0.1
+                temperature=0.1,
+                response_format={"type": "json_object"}
             )
             
             result = response.choices[0].message.content
@@ -312,8 +317,8 @@ class AIRecipeExtractor:
         
         Return JSON with:
         - title: Recipe name (exact as given)
-        - ingredients: EXACT ingredient list with quantities as provided
-        - instructions: EXACT step-by-step instructions as provided
+        - ingredients: EXACT ingredient list with quantities as provided (one per line, separated by \\n)
+        - instructions: EXACT step-by-step instructions as provided (each step separated by \\n\\n for easy reading)
         - confidence: 1.0 (since caption contains complete recipe)
         - extraction_method: "exact_caption_text"
         - original_text: The caption text used
@@ -321,12 +326,13 @@ class AIRecipeExtractor:
         
         try:
             response = self.client.chat.completions.create(
-                model="gpt-4",
+                model="gpt-4o-mini",  # 200x cheaper than GPT-4, excellent for recipe extraction
                 messages=[
-                    {"role": "system", "content": "You are a recipe extraction expert. Extract EXACT text without any modifications, simplifications, or changes."},
+                    {"role": "system", "content": "You are a recipe extraction expert. Extract EXACT text without any modifications, simplifications, or changes. Always return valid JSON."},
                     {"role": "user", "content": prompt}
                 ],
-                temperature=0.1
+                temperature=0.1,
+                response_format={"type": "json_object"}
             )
             
             result = response.choices[0].message.content
@@ -407,8 +413,8 @@ class AIRecipeExtractor:
         
         Return JSON with:
         - title: Recipe name (from comments or infer if not provided)
-        - ingredients: EXACT ingredient list as provided
-        - instructions: EXACT instructions as provided
+        - ingredients: EXACT ingredient list as provided (one per line, separated by \\n)
+        - instructions: EXACT instructions as provided (each step separated by \\n\\n for readability)
         - confidence: Your confidence level (0-1)
         - source_text_used: "pinned_comments"
         - missing_info: What information is still missing
@@ -416,9 +422,9 @@ class AIRecipeExtractor:
         
         try:
             response = self.client.chat.completions.create(
-                model="gpt-4",
+                model="gpt-4o-mini",  # 200x cheaper than GPT-4, excellent for recipe extraction
                 messages=[
-                    {"role": "system", "content": "You are a recipe extraction expert. Extract EXACT text from comments without modifications."},
+                    {"role": "system", "content": "You are a recipe extraction expert. Extract EXACT text from comments without modifications. Always return valid JSON."},
                     {"role": "user", "content": prompt}
                 ],
                 temperature=0.1
@@ -487,8 +493,8 @@ class AIRecipeExtractor:
         
         Return JSON with:
         - title: Recipe name
-        - ingredients: Complete ingredient list with quantities
-        - instructions: Complete step-by-step instructions
+        - ingredients: Complete ingredient list with quantities (one per line, separated by \\n)
+        - instructions: Complete step-by-step instructions (each step separated by \\n\\n for readability)
         - confidence: Your confidence level (0-1)
         - source_text_used: "video_analysis + public_knowledge"
         - missing_info: "None" (since we're completing everything)
@@ -497,12 +503,13 @@ class AIRecipeExtractor:
         
         try:
             response = self.client.chat.completions.create(
-                model="gpt-4",
+                model="gpt-4o-mini",  # 200x cheaper than GPT-4, excellent for recipe extraction
                 messages=[
-                    {"role": "system", "content": "You are a cooking expert. Use video analysis and public cooking knowledge to complete missing recipe information."},
+                    {"role": "system", "content": "You are a cooking expert. Use video analysis and public cooking knowledge to complete missing recipe information. Always return valid JSON."},
                     {"role": "user", "content": prompt}
                 ],
-                temperature=0.2
+                temperature=0.2,
+                response_format={"type": "json_object"}
             )
             
             result = response.choices[0].message.content
@@ -531,8 +538,8 @@ class AIRecipeExtractor:
         
         Return JSON with:
         - title: Recipe name (infer from video content)
-        - ingredients: Complete ingredient list with typical quantities
-        - instructions: Complete step-by-step cooking instructions
+        - ingredients: Complete ingredient list with typical quantities (one per line, separated by \\n)
+        - instructions: Complete step-by-step cooking instructions (each step separated by \\n\\n for easy reading)
         - confidence: Your confidence level (0-1)
         - source_text_used: "video_analysis + public_knowledge"
         - missing_info: "None"
@@ -541,12 +548,13 @@ class AIRecipeExtractor:
         
         try:
             response = self.client.chat.completions.create(
-                model="gpt-4",
+                model="gpt-4o-mini",  # 200x cheaper than GPT-4, excellent for recipe extraction
                 messages=[
-                    {"role": "system", "content": "You are a cooking expert. Analyze video content and use public cooking knowledge to determine complete recipes."},
+                    {"role": "system", "content": "You are a cooking expert. Analyze video content and use public cooking knowledge to determine complete recipes. Always return valid JSON."},
                     {"role": "user", "content": prompt}
                 ],
-                temperature=0.2
+                temperature=0.2,
+                response_format={"type": "json_object"}
             )
             
             result = response.choices[0].message.content
