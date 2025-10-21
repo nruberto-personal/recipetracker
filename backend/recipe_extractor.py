@@ -71,7 +71,8 @@ def extract_from_instagram_enhanced(url):
             result = ai_extractor.extract_from_instagram_hierarchy(
                 caption=caption,
                 pinned_comments=comments,
-                video_description=caption  # For now, use caption as video description
+                video_description=caption,  # For now, use caption as video description
+                source_url=url  # Pass the URL for video analysis
             )
             result['source_url'] = url
             if image_url:

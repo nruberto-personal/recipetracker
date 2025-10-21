@@ -173,6 +173,108 @@ def extract_from_url():
     else:
         return jsonify({'error': 'Could not extract recipe from URL'}), 400
 
+@app.route('/api/extract-with-video', methods=['POST'])
+def extract_with_video_analysis():
+    """Extract recipe data with video analysis for Instagram reels"""
+    data = request.json
+    url = data.get('url')
+    
+    if not url:
+        return jsonify({'error': 'URL is required'}), 400
+    
+    if 'instagram.com/reel/' not in url:
+        return jsonify({'error': 'Video analysis only available for Instagram reels'}), 400
+    
+    try:
+        from ai_recipe_extractor import AIRecipeExtractor
+        from instagram_api import get_instagram_api
+        
+        # Initialize AI extractor
+        ai_extractor = AIRecipeExtractor()
+        
+        # Get Instagram data
+        ig_api = get_instagram_api()
+        instagram_data = ig_api.fetch_reel_data(url)
+        
+        if not instagram_data.get('is_authenticated'):
+            return jsonify({
+                'error': 'Instagram authentication required',
+                'stage': 'authentication_failed'
+            }), 400
+        
+        if instagram_data.get('error'):
+            return jsonify({
+                'error': instagram_data['error'],
+                'stage': 'instagram_error'
+            }), 400
+        
+        caption = (instagram_data.get('caption') or '').strip()
+        comments = instagram_data.get('comments', [])
+        
+        # Run the full Instagram hierarchy with video analysis
+        result = ai_extractor.extract_from_instagram_hierarchy(
+            caption=caption,
+            pinned_comments=comments,
+            video_description=caption
+        )
+        
+        result['source_url'] = url
+        if instagram_data.get('image_url'):
+            result['image_url'] = instagram_data['image_url']
+        if instagram_data.get('video_url'):
+            result['video_url'] = instagram_data['video_url']
+        
+        # Add progress information
+        if result.get('extraction_method') == 'video_analysis':
+            result['progress'] = {
+                'stage': 'video_analysis_complete',
+                'message': 'Video analysis completed successfully'
+            }
+        elif result.get('extraction_method') == 'incomplete':
+            result['progress'] = {
+                'stage': 'incomplete',
+                'message': 'Some information missing - video analysis may be needed'
+            }
+        else:
+            result['progress'] = {
+                'stage': 'text_extraction_complete',
+                'message': 'Recipe extracted from caption/comments'
+            }
+        
+        return jsonify(result)
+        
+    except Exception as e:
+        return jsonify({
+            'error': f'Extraction failed: {str(e)}',
+            'stage': 'error'
+        }), 500
+
+# Global progress tracking
+video_analysis_progress = {}
+
+@app.route('/api/video-progress/<path:url>', methods=['GET'])
+def get_video_progress(url):
+    """Get progress of video analysis"""
+    progress = video_analysis_progress.get(url, {
+        'status': 'not_started',
+        'step': 0,
+        'total_steps': 5,
+        'message': 'Waiting to start...',
+        'estimated_remaining': 0
+    })
+    return jsonify(progress)
+
+def update_video_progress(url, step, total_steps, message, estimated_remaining=0):
+    """Update video analysis progress"""
+    video_analysis_progress[url] = {
+        'status': 'in_progress',
+        'step': step,
+        'total_steps': total_steps,
+        'message': message,
+        'estimated_remaining': estimated_remaining,
+        'progress_percent': (step / total_steps) * 100
+    }
+
 @app.route('/api/extract-text', methods=['POST'])
 def extract_from_text():
     """Extract recipe data from text using AI"""

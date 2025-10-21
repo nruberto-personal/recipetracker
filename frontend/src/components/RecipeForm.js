@@ -16,6 +16,8 @@ function RecipeForm({ recipe, onSubmit, onCancel }) {
   const [statusMessage, setStatusMessage] = useState('');
   const [lastTriedUrl, setLastTriedUrl] = useState('');
   const [showManualInput, setShowManualInput] = useState(false);
+  const [showVideoAnalysis, setShowVideoAnalysis] = useState(false);
+  const [videoAnalysisProgress, setVideoAnalysisProgress] = useState(null);
 
   useEffect(() => {
     if (recipe) {
@@ -88,6 +90,93 @@ function RecipeForm({ recipe, onSubmit, onCancel }) {
     } finally {
       setExtracting(false);
       setStatusMessage('');
+    }
+  };
+
+  const handleVideoAnalysis = async () => {
+    if (!formData.source_url) {
+      alert('Please enter an Instagram reel URL first');
+      return;
+    }
+
+    if (!formData.source_url.includes('instagram.com/reel/')) {
+      alert('Video analysis is only available for Instagram reels');
+      return;
+    }
+
+    // Show confirmation modal
+    setShowVideoAnalysis(true);
+  };
+
+  const confirmVideoAnalysis = async () => {
+    setShowVideoAnalysis(false);
+    setExtracting(true);
+    setVideoAnalysisProgress({
+      stage: 'downloading',
+      message: 'Downloading video...',
+      progress: 20
+    });
+    setStatusMessage('Starting video analysis...');
+
+    try {
+      const response = await fetch('http://localhost:5000/api/extract-with-video', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ url: formData.source_url }),
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        
+        // Update progress
+        setVideoAnalysisProgress({
+          stage: 'analyzing',
+          message: 'Analyzing video frames...',
+          progress: 60
+        });
+
+        // Simulate processing time for better UX
+        await new Promise(resolve => setTimeout(resolve, 1000));
+
+        setFormData(prev => ({
+          ...prev,
+          title: data.title || prev.title,
+          ingredients: data.ingredients || prev.ingredients,
+          instructions: data.instructions || prev.instructions,
+          image_url: data.image_url || prev.image_url,
+          notes: data.notes || prev.notes,
+          source_url: formData.source_url
+        }));
+
+        setVideoAnalysisProgress({
+          stage: 'complete',
+          message: 'Video analysis completed!',
+          progress: 100
+        });
+
+        setStatusMessage('Video analysis completed successfully!');
+      } else {
+        const errorData = await response.json();
+        setStatusMessage(`Video analysis failed: ${errorData.error || 'Unknown error'}`);
+        setVideoAnalysisProgress({
+          stage: 'error',
+          message: `Error: ${errorData.error || 'Unknown error'}`,
+          progress: 0
+        });
+      }
+    } catch (error) {
+      setStatusMessage(`Video analysis failed: ${error.message}`);
+      setVideoAnalysisProgress({
+        stage: 'error',
+        message: `Error: ${error.message}`,
+        progress: 0
+      });
+    } finally {
+      setExtracting(false);
+      // Clear progress after 3 seconds
+      setTimeout(() => setVideoAnalysisProgress(null), 3000);
     }
   };
 
@@ -165,11 +254,32 @@ function RecipeForm({ recipe, onSubmit, onCancel }) {
           >
             {extracting ? '⏳ Extracting...' : '✨ Extract'}
           </button>
+          {formData.source_url && formData.source_url.includes('instagram.com/reel/') && (
+            <button
+              type="button"
+              onClick={handleVideoAnalysis}
+              disabled={extracting}
+              className="btn btn-primary video-analysis-btn"
+            >
+              🎬 Video Analysis
+            </button>
+          )}
         </div>
         {statusMessage && (
           <small>{statusMessage}</small>
         )}
-        <small>Paste a link and click Extract to auto-fill recipe details</small>
+        {videoAnalysisProgress && (
+          <div className="video-progress">
+            <div className="progress-bar">
+              <div 
+                className="progress-fill" 
+                style={{ width: `${videoAnalysisProgress.progress}%` }}
+              ></div>
+            </div>
+            <small>{videoAnalysisProgress.message}</small>
+          </div>
+        )}
+        <small>Paste a link and click Extract to auto-fill recipe details. Use Video Analysis for Instagram reels with missing info.</small>
       </div>
 
       <div className="form-group">
@@ -261,6 +371,42 @@ function RecipeForm({ recipe, onSubmit, onCancel }) {
           Cancel
         </button>
       </div>
+
+      {/* Video Analysis Confirmation Modal */}
+      {showVideoAnalysis && (
+        <div className="modal-overlay">
+          <div className="modal">
+            <h3>🎬 Video Analysis</h3>
+            <p>
+              This will download and analyze the Instagram reel video to extract recipe information.
+            </p>
+            <div className="warning-box">
+              <strong>⚠️ Important:</strong>
+              <ul>
+                <li>Video analysis uses more tokens and may take longer</li>
+                <li>Rate limits are set up to protect your wallet</li>
+                <li>This will download the video temporarily for analysis</li>
+              </ul>
+            </div>
+            <div className="modal-actions">
+              <button 
+                onClick={confirmVideoAnalysis}
+                className="btn btn-primary"
+                disabled={extracting}
+              >
+                {extracting ? '⏳ Processing...' : 'Proceed with Video Analysis'}
+              </button>
+              <button 
+                onClick={() => setShowVideoAnalysis(false)}
+                className="btn btn-secondary"
+                disabled={extracting}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </form>
   );
 }
