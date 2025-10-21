@@ -221,7 +221,7 @@ class AIRecipeExtractor:
             'original_text': text
         }
     
-    def extract_from_instagram_hierarchy(self, caption: str, pinned_comments: List[str] = None, video_description: str = None) -> Dict:
+    def extract_from_instagram_hierarchy(self, caption: str, pinned_comments: List[str] = None, video_description: str = None, source_url: str = None) -> Dict:
         """
         Implement the EXACT Instagram extraction hierarchy as specified:
         
@@ -240,11 +240,15 @@ class AIRecipeExtractor:
         """
         
         try:
+            print(f"🔍 INSTAGRAM HIERARCHY: caption_length={len(caption)}, comments={len(pinned_comments) if pinned_comments else 0}")
+            
             # Step 1: Analyze caption completeness
             caption_analysis = self._analyze_instagram_caption(caption)
+            print(f"🔍 CAPTION ANALYSIS: {caption_analysis}")
             
             # Case 1: Caption has both recipe AND instructions
             if caption_analysis['has_recipe'] and caption_analysis['has_instructions']:
+                print("🔍 CASE 1: Caption has both recipe AND instructions - using caption only")
                 result = self._extract_exact_from_caption(caption)
                 result['source_text_used'] = 'caption_only'
                 result['missing_info'] = 'None'
@@ -253,11 +257,13 @@ class AIRecipeExtractor:
             
             # Case 2: Caption has recipe OR instructions (but not both)
             elif caption_analysis['has_recipe'] or caption_analysis['has_instructions']:
-                return self._handle_partial_caption(caption, caption_analysis, pinned_comments, video_description)
+                print("🔍 CASE 2: Caption has recipe OR instructions (but not both) - checking comments then video")
+                return self._handle_partial_caption(caption, caption_analysis, pinned_comments, video_description, source_url)
             
             # Case 3: Caption has neither recipe nor instructions
             else:
-                return self._handle_empty_caption(caption, pinned_comments, video_description)
+                print("🔍 CASE 3: Caption has neither recipe nor instructions - checking comments then video")
+                return self._handle_empty_caption(caption, pinned_comments, video_description, source_url)
                 
         except Exception as e:
             print(f"Instagram hierarchy extraction error: {e}")
@@ -345,8 +351,10 @@ class AIRecipeExtractor:
             print(f"Exact caption extraction error: {e}")
             return self._fallback_extraction(caption)
     
-    def _handle_partial_caption(self, caption: str, analysis: Dict, pinned_comments: List[str], video_description: str) -> Dict:
+    def _handle_partial_caption(self, caption: str, analysis: Dict, pinned_comments: List[str], video_description: str, source_url: str = None) -> Dict:
         """Handle case where caption has recipe OR instructions (but not both)"""
+        
+        print(f"🔍 PARTIAL CAPTION: has_recipe={analysis['has_recipe']}, has_instructions={analysis['has_instructions']}")
         
         # Step 1: Extract what's available from caption
         caption_result = self.extract_from_text(caption, "instagram_partial")
@@ -357,49 +365,50 @@ class AIRecipeExtractor:
         missing_instructions = not analysis['has_instructions']
         missing_quantities = analysis['missing_quantities']
         
+        print(f"🔍 MISSING: recipe={missing_recipe}, instructions={missing_instructions}")
+        
         # Step 2: Check pinned comments for missing information
         if pinned_comments and (missing_recipe or missing_instructions):
+            print(f"🔍 CHECKING PINNED COMMENTS: {len(pinned_comments)} comments")
             comments_result = self._extract_from_pinned_comments(pinned_comments, missing_recipe, missing_instructions)
             
             # Merge caption with comments
             merged = self._merge_caption_with_comments(caption_result, comments_result, missing_recipe, missing_instructions)
             
-            # If still missing info, mark clearly and return partial result
+            # If still missing info, use video analysis
             if merged['missing_info'] != 'None':
-                return self._mark_incomplete_extraction(merged, caption)
+                print(f"🔍 STILL MISSING AFTER COMMENTS: {merged['missing_info']} - TRIGGERING VIDEO ANALYSIS")
+                return self._complete_with_video_analysis(merged, video_description, caption, source_url)
             
             return merged
         
-        # Step 3: If no comments, mark what's missing and return partial result
-        return self._mark_incomplete_extraction(caption_result, caption)
+        # Step 3: If no comments, use video analysis for missing parts
+        print(f"🔍 NO COMMENTS - TRIGGERING VIDEO ANALYSIS for missing: recipe={missing_recipe}, instructions={missing_instructions}")
+        return self._complete_with_video_analysis(caption_result, video_description, caption, source_url)
     
-    def _handle_empty_caption(self, caption: str, pinned_comments: List[str], video_description: str) -> Dict:
+    def _handle_empty_caption(self, caption: str, pinned_comments: List[str], video_description: str, source_url: str = None) -> Dict:
         """Handle case where caption has neither recipe nor instructions"""
+        
+        print(f"🔍 EMPTY CAPTION: caption_length={len(caption)}, comments={len(pinned_comments) if pinned_comments else 0}")
         
         # Step 1: Check pinned comments first
         if pinned_comments:
+            print(f"🔍 CHECKING PINNED COMMENTS: {len(pinned_comments)} comments")
             comments_result = self._extract_from_pinned_comments(pinned_comments, missing_recipe=True, missing_instructions=True)
             comments_result['source_text_used'] = 'pinned_comments_only'
             
             # If comments provide complete recipe, return it
             if comments_result['missing_info'] == 'None':
+                print("🔍 COMMENTS PROVIDED COMPLETE RECIPE")
                 return comments_result
             
-            # If comments are incomplete, mark and return
-            return self._mark_incomplete_extraction(comments_result, caption)
+            # If comments are incomplete, use video analysis
+            print(f"🔍 COMMENTS INCOMPLETE: {comments_result['missing_info']} - TRIGGERING VIDEO ANALYSIS")
+            return self._extract_from_video_with_public_knowledge(caption, video_description, source_url)
         
-        # Step 2: No caption or comments with recipe info - mark as completely missing
-        return {
-            'title': 'Instagram Recipe (Incomplete)',
-            'ingredients': '[MISSING - Not found in caption or comments]',
-            'instructions': '[MISSING - Not found in caption or comments]',
-            'missing_info': 'ingredients, instructions',
-            'confidence': 0.0,
-            'source_text_used': 'none',
-            'extraction_method': 'incomplete',
-            'notes': '⚠️ Video analysis will be available in a future update. You can manually add the recipe details.',
-            'ai_processed': True
-        }
+        # Step 2: No caption or comments with recipe info - use video analysis
+        print("🔍 NO CAPTION OR COMMENTS - TRIGGERING VIDEO ANALYSIS")
+        return self._extract_from_video_with_public_knowledge(caption, video_description, source_url)
     
     def _extract_from_pinned_comments(self, pinned_comments: List[str], missing_recipe: bool, missing_instructions: bool) -> Dict:
         """Extract recipe from pinned comments, focusing on missing information"""
@@ -504,35 +513,341 @@ class AIRecipeExtractor:
         
         return result
     
-    def _complete_with_video_analysis(self, partial_result: Dict, video_description: str, caption: str) -> Dict:
-        """
-        PLACEHOLDER: Complete missing recipe information using video analysis + public knowledge
+    def _extract_instagram_url_from_context(self, partial_result: Dict, video_description: str, caption: str) -> Optional[str]:
+        """Extract Instagram URL from various context sources"""
+        import re
         
-        This will be implemented in Phase 2 with actual video frame extraction.
-        For now, we mark incomplete extractions clearly instead of hallucinating.
-        """
-        print("Video analysis not yet implemented - marking extraction as incomplete")
-        return self._mark_incomplete_extraction(partial_result, caption)
+        # Check if URL is in the partial result
+        if 'source_url' in partial_result:
+            url = partial_result['source_url']
+            if 'instagram.com/reel/' in url:
+                return url
+        
+        # Check video description
+        if video_description:
+            instagram_match = re.search(r'https://www\.instagram\.com/reel/[A-Za-z0-9_-]+/?', video_description)
+            if instagram_match:
+                return instagram_match.group(0)
+        
+        # Check caption
+        if caption:
+            instagram_match = re.search(r'https://www\.instagram\.com/reel/[A-Za-z0-9_-]+/?', caption)
+            if instagram_match:
+                return instagram_match.group(0)
+        
+        return None
     
-    def _extract_from_video_with_public_knowledge(self, caption: str, video_description: str) -> Dict:
+    
+    def _complete_with_video_analysis(self, partial_result: Dict, video_description: str, caption: str, source_url: str = None) -> Dict:
         """
-        PLACEHOLDER: Extract complete recipe from video using public knowledge
+        Complete missing recipe information using multimodal video analysis
         
-        This will be implemented in Phase 2 with actual video frame extraction.
-        For now, we mark extraction as incomplete instead of hallucinating.
+        This analyzes the actual video content (audio + visual) to fill in missing recipe information.
         """
-        print("Video analysis not yet implemented - marking extraction as incomplete")
-        return {
-            'title': 'Instagram Recipe (Incomplete)',
-            'ingredients': '[MISSING - Not found in caption or comments]',
-            'instructions': '[MISSING - Not found in caption or comments]',
-            'missing_info': 'ingredients, instructions',
-            'confidence': 0.0,
-            'source_text_used': 'none',
-            'extraction_method': 'incomplete',
-            'notes': '⚠️ Ingredients and instructions not found in caption or pinned comments. Video analysis will be available in a future update. You can manually add the recipe details.',
-            'ai_processed': True
-        }
+        try:
+            print("🎬 STARTING MULTIMODAL VIDEO ANALYSIS (partial completion)")
+            from multimodal_video_analyzer import multimodal_analyzer
+            
+            # Get the Instagram URL from the source_url parameter or context
+            instagram_url = source_url or self._extract_instagram_url_from_context(partial_result, video_description, caption)
+            
+            if not instagram_url:
+                print("❌ No Instagram URL found for video analysis")
+                return self._mark_incomplete_extraction(partial_result, caption)
+            
+            print(f"🎬 Video analysis URL: {instagram_url}")
+            
+            # Analyze the video with multimodal approach
+            video_result = multimodal_analyzer.analyze_video_for_recipe(instagram_url)
+            
+            if not video_result.get('success'):
+                print(f"❌ Video analysis failed: {video_result.get('error')}")
+                return self._mark_incomplete_extraction(partial_result, caption)
+            
+            # Extract multimodal content
+            audio_transcript = video_result.get('audio_transcript', '')
+            visual_analysis = video_result.get('visual_analysis', '')
+            frame_count = video_result.get('frame_count', 0)
+            
+            if not audio_transcript.strip() and not visual_analysis.strip():
+                print("❌ No content found in video analysis")
+                return self._mark_incomplete_extraction(partial_result, caption)
+            
+            print(f"✅ Video analysis found: {len(audio_transcript)} chars audio, {len(visual_analysis)} chars visual, {frame_count} frames")
+            
+            # Use AI to analyze the multimodal content and complete the recipe
+            return self._analyze_multimodal_content_for_recipe(partial_result, audio_transcript, visual_analysis, caption)
+            
+        except Exception as e:
+            print(f"❌ Error in multimodal video analysis: {e}")
+            return self._mark_incomplete_extraction(partial_result, caption)
+    
+    def _analyze_multimodal_content_for_recipe(self, partial_result: Dict, audio_transcript: str, visual_analysis: str, caption: str) -> Dict:
+        """
+        Analyze multimodal content (audio + visual) to complete missing recipe information
+        """
+        try:
+            print("🧠 Analyzing multimodal content to complete recipe...")
+            
+            # Combine all available information
+            combined_content = f"""
+            CAPTION: {caption}
+            
+            AUDIO TRANSCRIPT: {audio_transcript}
+            
+            VISUAL ANALYSIS: {visual_analysis}
+            """
+            
+            # Determine what's missing from partial result
+            missing_ingredients = 'ingredients' in partial_result.get('missing_info', '')
+            missing_instructions = 'instructions' in partial_result.get('missing_info', '')
+            missing_quantities = 'quantities' in partial_result.get('missing_info', '')
+            
+            # Create targeted prompt based on what's missing
+            if missing_ingredients and missing_instructions:
+                task = "extract both ingredients and instructions"
+            elif missing_ingredients:
+                task = "extract missing ingredients"
+            elif missing_instructions:
+                task = "extract missing instructions"
+            elif missing_quantities:
+                task = "extract missing quantities"
+            else:
+                task = "extract any missing recipe information"
+            
+            prompt = f"""
+            You are analyzing multimodal content (audio transcript + visual analysis) from an Instagram cooking video to {task}.
+            
+            CURRENT PARTIAL RECIPE:
+            Title: {partial_result.get('title', 'Unknown')}
+            Ingredients: {partial_result.get('ingredients', '')}
+            Instructions: {partial_result.get('instructions', '')}
+            
+            MULTIMODAL CONTENT:
+            {combined_content}
+            
+            INSTRUCTIONS:
+            1. Listen to the audio transcript for spoken ingredients, quantities, and cooking instructions
+            2. Look at the visual analysis for ingredients shown, cooking techniques, and measurements
+            3. Extract the missing information to complete the recipe
+            4. Be specific about quantities and measurements when mentioned
+            5. Format ingredients as a clean list, one per line
+            6. Format instructions as numbered steps with clear, detailed descriptions
+            7. Use exact text from audio when possible, but interpret visual cues intelligently
+            
+            Return ONLY a JSON object with the missing information:
+            {{
+                "ingredients": "list of missing ingredients (if any)",
+                "instructions": "missing instructions (if any)",
+                "quantities": "missing quantities/measurements (if any)",
+                "confidence": 0.0-1.0,
+                "notes": "any additional observations"
+            }}
+            
+            Always return valid JSON.
+            """
+            
+            response = self.client.chat.completions.create(
+                model="gpt-4o-mini",
+                messages=[{"role": "user", "content": prompt}],
+                response_format={"type": "json_object"},
+                max_tokens=2000
+            )
+            
+            result = json.loads(response.choices[0].message.content)
+            
+            # Merge with partial result
+            completed_result = partial_result.copy()
+            
+            if result.get('ingredients'):
+                current_ingredients = completed_result.get('ingredients', '')
+                if current_ingredients and not current_ingredients.endswith('\n'):
+                    current_ingredients += '\n'
+                completed_result['ingredients'] = current_ingredients + result['ingredients']
+            
+            if result.get('instructions'):
+                current_instructions = completed_result.get('instructions', '')
+                if current_instructions and not current_instructions.endswith('\n'):
+                    current_instructions += '\n'
+                completed_result['instructions'] = current_instructions + result['instructions']
+            
+            # Update metadata
+            completed_result['source_text_used'] = 'multimodal_video_analysis'
+            completed_result['extraction_method'] = 'multimodal_completion'
+            completed_result['confidence'] = result.get('confidence', 0.8)
+            completed_result['missing_info'] = 'None'
+            completed_result['notes'] = f"✅ Completed using multimodal video analysis: {result.get('notes', '')}"
+            completed_result['ai_processed'] = True
+            
+            print(f"✅ Multimodal analysis completed with confidence: {result.get('confidence', 0.8)}")
+            return completed_result
+            
+        except Exception as e:
+            print(f"❌ Error in multimodal content analysis: {e}")
+            return self._mark_incomplete_extraction(partial_result, caption)
+    
+    def _analyze_multimodal_content_for_complete_recipe(self, audio_transcript: str, visual_analysis: str, caption: str) -> Dict:
+        """
+        Analyze multimodal content (audio + visual) to create complete recipe from scratch
+        """
+        try:
+            print("🧠 Analyzing multimodal content to create complete recipe...")
+            
+            # Combine all available information
+            combined_content = f"""
+            CAPTION: {caption}
+            
+            AUDIO TRANSCRIPT: {audio_transcript}
+            
+            VISUAL ANALYSIS: {visual_analysis}
+            """
+            
+            prompt = f"""
+            You are analyzing multimodal content (audio transcript + visual analysis) from an Instagram cooking video to extract a complete recipe.
+            
+            MULTIMODAL CONTENT:
+            {combined_content}
+            
+            INSTRUCTIONS:
+            1. Listen to the audio transcript for spoken ingredients, quantities, and cooking instructions
+            2. Look at the visual analysis for ingredients shown, cooking techniques, and measurements
+            3. Extract a complete recipe with ingredients, quantities, and step-by-step instructions
+            4. Be specific about quantities and measurements when mentioned
+            5. Format ingredients as a clean list, one per line
+            6. Format instructions as numbered steps with clear, detailed descriptions
+            7. Use exact text from audio when possible, but interpret visual cues intelligently
+            8. If information is unclear, make reasonable estimates based on cooking knowledge
+            
+            Return ONLY a JSON object:
+            {{
+                "title": "Recipe title based on content",
+                "ingredients": "complete ingredient list with quantities",
+                "instructions": "step-by-step cooking instructions",
+                "confidence": 0.0-1.0,
+                "notes": "any observations about the recipe"
+            }}
+            
+            Always return valid JSON.
+            """
+            
+            response = self.client.chat.completions.create(
+                model="gpt-4o-mini",
+                messages=[{"role": "user", "content": prompt}],
+                response_format={"type": "json_object"},
+                max_tokens=2000
+            )
+            
+            result = json.loads(response.choices[0].message.content)
+            
+            # Add metadata
+            result['source_text_used'] = 'multimodal_video_analysis'
+            result['extraction_method'] = 'multimodal_complete'
+            result['missing_info'] = 'None'
+            result['ai_processed'] = True
+            
+            print(f"✅ Complete recipe extracted with confidence: {result.get('confidence', 0.8)}")
+            return result
+            
+        except Exception as e:
+            print(f"❌ Error in complete multimodal analysis: {e}")
+            return {
+                'title': 'Instagram Recipe (Incomplete)',
+                'ingredients': '[MISSING - Multimodal analysis error]',
+                'instructions': '[MISSING - Multimodal analysis error]',
+                'missing_info': 'ingredients, instructions',
+                'confidence': 0.0,
+                'source_text_used': 'none',
+                'extraction_method': 'incomplete',
+                'notes': f'⚠️ Multimodal analysis error: {str(e)}. You can manually add the recipe details.',
+                'ai_processed': True
+            }
+    
+    def _extract_from_video_with_public_knowledge(self, caption: str, video_description: str, source_url: str = None) -> Dict:
+        """
+        Extract complete recipe from video using multimodal video analysis + public knowledge
+        
+        This analyzes the actual video content (audio + visual) when caption and comments have no recipe info.
+        """
+        try:
+            from multimodal_video_analyzer import multimodal_analyzer
+            
+            # Get the Instagram URL from the source_url parameter or context
+            instagram_url = source_url or self._extract_instagram_url_from_context({}, video_description, caption)
+            
+            if not instagram_url:
+                print("No Instagram URL found for video analysis")
+                return {
+                    'title': 'Instagram Recipe (Incomplete)',
+                    'ingredients': '[MISSING - Not found in caption or comments]',
+                    'instructions': '[MISSING - Not found in caption or comments]',
+                    'missing_info': 'ingredients, instructions',
+                    'confidence': 0.0,
+                    'source_text_used': 'none',
+                    'extraction_method': 'incomplete',
+                    'notes': '⚠️ Ingredients and instructions not found in caption or pinned comments. Video analysis will be available in a future update. You can manually add the recipe details.',
+                    'ai_processed': True
+                }
+            
+            print(f"Starting complete multimodal video analysis for: {instagram_url}")
+            print(f"🔍 DEBUG: About to import multimodal_analyzer...")
+            
+            # Analyze the video with multimodal approach
+            print(f"🔍 DEBUG: Calling multimodal_analyzer.analyze_video_for_recipe...")
+            video_result = multimodal_analyzer.analyze_video_for_recipe(instagram_url)
+            print(f"🔍 DEBUG: multimodal_analyzer returned: {video_result}")
+            
+            if not video_result.get('success'):
+                print(f"Video analysis failed: {video_result.get('error')}")
+                return {
+                    'title': 'Instagram Recipe (Incomplete)',
+                    'ingredients': '[MISSING - Video analysis failed]',
+                    'instructions': '[MISSING - Video analysis failed]',
+                    'missing_info': 'ingredients, instructions',
+                    'confidence': 0.0,
+                    'source_text_used': 'none',
+                    'extraction_method': 'incomplete',
+                    'notes': f'⚠️ Video analysis failed: {video_result.get("error")}. You can manually add the recipe details.',
+                    'ai_processed': True
+                }
+            
+            # Extract multimodal content
+            audio_transcript = video_result.get('audio_transcript', '')
+            visual_analysis = video_result.get('visual_analysis', '')
+            frame_count = video_result.get('frame_count', 0)
+            
+            if not audio_transcript.strip() and not visual_analysis.strip():
+                print("No content found in video analysis")
+                return {
+                    'title': 'Instagram Recipe (Incomplete)',
+                    'ingredients': '[MISSING - No content found in video]',
+                    'instructions': '[MISSING - No content found in video]',
+                    'missing_info': 'ingredients, instructions',
+                    'confidence': 0.0,
+                    'source_text_used': 'none',
+                    'extraction_method': 'incomplete',
+                    'notes': '⚠️ No content found in video analysis. You can manually add the recipe details.',
+                    'ai_processed': True
+                }
+            
+            print(f"Video analysis found: {len(audio_transcript)} chars audio, {len(visual_analysis)} chars visual, {frame_count} frames")
+            
+            # Use AI to extract complete recipe from multimodal content
+            return self._analyze_multimodal_content_for_complete_recipe(audio_transcript, visual_analysis, caption)
+            
+        except Exception as e:
+            print(f"Error in complete video analysis: {e}")
+            return {
+                'title': 'Instagram Recipe (Incomplete)',
+                'ingredients': '[MISSING - Video analysis error]',
+                'instructions': '[MISSING - Video analysis error]',
+                'missing_info': 'ingredients, instructions',
+                'confidence': 0.0,
+                'source_text_used': 'none',
+                'extraction_method': 'incomplete',
+                'notes': f'⚠️ Video analysis error: {str(e)}. You can manually add the recipe details.',
+                'ai_processed': True
+            }
+    
     
     def _merge_results(self, primary: Dict, secondary: Dict) -> Dict:
         """Merge two extraction results intelligently (legacy method for compatibility)"""
