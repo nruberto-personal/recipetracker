@@ -1,20 +1,23 @@
-import os
-import json
-from pathlib import Path
-from typing import Dict, List, Optional
 """
 Instagram API helper.
-
-On Vercel we don't ship heavy optional deps like instagrapi. To keep the
-backend importable, we gracefully degrade if instagrapi isn't available.
 """
+
+import os
+import json
+import logging
+from pathlib import Path
+from typing import Dict, List, Optional
+
+logger = logging.getLogger("instagram_api")
 
 # Optional dependency: instagrapi
 try:
     from instagrapi import Client
     from instagrapi.exceptions import LoginRequired, ClientError
     INSTAGRAPI_AVAILABLE = True
+    logger.info("instagrapi imported successfully")
 except Exception as _e:  # ImportError or other env issues
+    logger.error("instagrapi import failed: %s", _e, exc_info=True)
     Client = None  # type: ignore
     class LoginRequired(Exception):
         pass
@@ -42,9 +45,9 @@ class InstagramAPI:
         else:
             self.session_file = Path(__file__).parent / 'instagram_session.json'
         
-        # If instagrapi is not installed (e.g., on Vercel), skip initialization
+        # If instagrapi is not installed, skip initialization
         if not INSTAGRAPI_AVAILABLE:
-            print("Instagram API: instagrapi not installed - IG features disabled")
+            logger.error("Instagram API: instagrapi not available - initialization skipped. Check build logs for import errors.")
             return
         
         # Prefer session id if provided (avoids interactive challenges)
@@ -109,6 +112,7 @@ class InstagramAPI:
         Returns dict with: caption, comments, image_url, video_url, author, is_authenticated
         """
         if not INSTAGRAPI_AVAILABLE:
+            logger.error("Instagram fetch attempted but instagrapi not available")
             return {
                 'caption': '',
                 'comments': [],
@@ -116,10 +120,11 @@ class InstagramAPI:
                 'video_url': '',
                 'author': '',
                 'is_authenticated': False,
-                'error': 'Instagram integration is disabled on this deployment'
+                'error': 'Instagram API unavailable: instagrapi failed to load. Check Vercel build logs for import errors.'
             }
         
         if not self.is_authenticated:
+            logger.warning("Instagram API not authenticated (no credentials or session id)")
             return {
                 'caption': '',
                 'comments': [],
