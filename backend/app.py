@@ -375,6 +375,30 @@ def get_all_ingredients():
     
     return jsonify(sorted(list(all_ingredients)))
 
+@app.route('/api/recipes/check-duplicates', methods=['POST'])
+def check_duplicate_urls():
+    """Check if any of the provided URLs already exist in the database"""
+    data = request.json
+    urls = data.get('urls', [])
+    
+    if not urls:
+        return jsonify({'duplicates': []})
+    
+    db = get_db()
+    
+    # Create placeholders for the SQL query
+    placeholders = ','.join(['?' for _ in urls])
+    query = f"SELECT source_url FROM recipes WHERE source_url IN ({placeholders})"
+    
+    existing_recipes = db.execute(query, urls).fetchall()
+    existing_urls = [recipe['source_url'] for recipe in existing_recipes]
+    
+    return jsonify({
+        'duplicates': existing_urls,
+        'total_checked': len(urls),
+        'duplicates_found': len(existing_urls)
+    })
+
 if __name__ == '__main__':
     init_db()
     app.run(debug=True, port=5000)

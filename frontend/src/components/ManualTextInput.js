@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import './ManualTextInput.css';
+import { api } from '../utils/api';
 
 function ManualTextInput({ url, onExtract, onCancel }) {
   const [caption, setCaption] = useState('');
@@ -19,7 +20,7 @@ function ManualTextInput({ url, onExtract, onCancel }) {
     
     try {
       // Call the AI extraction endpoint
-      const response = await fetch('http://localhost:5000/api/extract-text', {
+      const response = await fetch(api.extractText, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

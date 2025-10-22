@@ -401,7 +401,7 @@ class AIRecipeExtractor:
             if comments_result['missing_info'] == 'None':
                 print("🔍 COMMENTS PROVIDED COMPLETE RECIPE")
                 return comments_result
-            
+        
             # If comments are incomplete, use video analysis
             print(f"🔍 COMMENTS INCOMPLETE: {comments_result['missing_info']} - TRIGGERING VIDEO ANALYSIS")
             return self._extract_from_video_with_public_knowledge(caption, video_description, source_url)
@@ -467,11 +467,11 @@ class AIRecipeExtractor:
         
         # Fill in missing ingredients from comments
         if missing_recipe and comments_result.get('ingredients'):
-            merged['ingredients'] = comments_result['ingredients']
+            merged['ingredients'] = str(comments_result['ingredients'])
         
         # Fill in missing instructions from comments
         if missing_instructions and comments_result.get('instructions'):
-            merged['instructions'] = comments_result['instructions']
+            merged['instructions'] = str(comments_result['instructions'])
         
         # Update confidence
         merged['confidence'] = max(merged.get('confidence', 0), comments_result.get('confidence', 0))
@@ -486,6 +486,10 @@ class AIRecipeExtractor:
         if not merged.get('instructions'):
             missing.append('instructions')
         merged['missing_info'] = ', '.join(missing) if missing else 'None'
+        
+        # Ensure ingredients and instructions are always strings
+        merged['ingredients'] = str(merged.get('ingredients', ''))
+        merged['instructions'] = str(merged.get('instructions', ''))
         
         return merged
     
@@ -614,12 +618,12 @@ class AIRecipeExtractor:
                 task = "extract missing quantities"
             else:
                 task = "extract any missing recipe information"
-            
+        
             prompt = f"""
             You are analyzing multimodal content (audio transcript + visual analysis) from an Instagram cooking video to {task}.
-            
+        
             CURRENT PARTIAL RECIPE:
-            Title: {partial_result.get('title', 'Unknown')}
+        Title: {partial_result.get('title', 'Unknown')}
             Ingredients: {partial_result.get('ingredients', '')}
             Instructions: {partial_result.get('instructions', '')}
             
@@ -701,7 +705,7 @@ class AIRecipeExtractor:
             
             VISUAL ANALYSIS: {visual_analysis}
             """
-            
+        
             prompt = f"""
             You are analyzing multimodal content (audio transcript + visual analysis) from an Instagram cooking video to extract a complete recipe.
             
@@ -855,11 +859,11 @@ class AIRecipeExtractor:
         
         # Fill in missing ingredients
         if not merged['ingredients'] and secondary['ingredients']:
-            merged['ingredients'] = secondary['ingredients']
+            merged['ingredients'] = str(secondary['ingredients'])
         
         # Fill in missing instructions
         if not merged['instructions'] and secondary['instructions']:
-            merged['instructions'] = secondary['instructions']
+            merged['instructions'] = str(secondary['instructions'])
         
         # Update confidence
         merged['confidence'] = max(merged['confidence'], secondary['confidence'])
