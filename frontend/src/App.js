@@ -8,7 +8,7 @@ import UsageMonitor from './components/UsageMonitor';
 import { api } from './utils/api';
 
 function App() {
-  const [recipes, setRecipes] = useState([]);
+  const [, setRecipes] = useState([]);
   const [filteredRecipes, setFilteredRecipes] = useState([]);
   const [showAddForm, setShowAddForm] = useState(false);
   const [showBatchImport, setShowBatchImport] = useState(false);

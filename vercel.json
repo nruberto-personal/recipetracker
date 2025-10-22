@@ -5,18 +5,19 @@
       "src": "frontend/package.json",
       "use": "@vercel/static-build",
       "config": {
-        "distDir": "build"
+        "distDir": "build",
+        "buildCommand": "npm run build"
       }
     },
     {
-      "src": "backend/app.py",
+      "src": "backend/vercel_entry.py",
       "use": "@vercel/python"
     }
   ],
   "routes": [
     {
       "src": "/api/(.*)",
-      "dest": "/backend/app.py"
+      "dest": "/backend/vercel_entry.py"
     },
     {
       "src": "/(.*)",
