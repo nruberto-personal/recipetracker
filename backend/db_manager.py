@@ -52,6 +52,11 @@ class DatabaseManager:
                     socketTimeoutMS=socket_timeout_ms,
                     serverSelectionTimeoutMS=30000,
                 )
+                # OCSP checks can fail in some serverless environments
+                disable_ocsp = os.getenv('MONGODB_TLS_DISABLE_OCSP', 'true').lower() == 'true'
+                if disable_ocsp:
+                    mongo_kwargs['tlsDisableOCSPEndpointCheck'] = True
+                    logging.info("MongoDB TLS: tlsDisableOCSPEndpointCheck=true")
                 if tls_insecure:
                     mongo_kwargs['tlsInsecure'] = True
                     logging.info("MongoDB TLS mode: tlsInsecure=true")
