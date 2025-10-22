@@ -18,7 +18,20 @@ class DatabaseManager:
         if self.use_mongodb:
             print("Using MongoDB for production")
             try:
-                self.client = MongoClient(self.mongodb_uri)
+                # Allow opting into relaxed/tuned TLS if needed via env vars
+                tlsAllowInvalidCertificates = os.getenv('MONGODB_TLS_ALLOW_INVALID_CERTS', 'false').lower() == 'true'
+                tlsInsecure = os.getenv('MONGODB_TLS_INSECURE', 'false').lower() == 'true'
+                connectTimeoutMS = int(os.getenv('MONGODB_CONNECT_TIMEOUT_MS', '20000'))
+                socketTimeoutMS = int(os.getenv('MONGODB_SOCKET_TIMEOUT_MS', '20000'))
+
+                self.client = MongoClient(
+                    self.mongodb_uri,
+                    tlsAllowInvalidCertificates=tlsAllowInvalidCertificates,
+                    tlsInsecure=tlsInsecure,
+                    connectTimeoutMS=connectTimeoutMS,
+                    socketTimeoutMS=socketTimeoutMS,
+                    serverSelectionTimeoutMS=30000
+                )
                 # Test connection
                 self.client.admin.command('ping')
                 self.db = self.client['recipetracker']
