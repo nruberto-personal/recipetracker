@@ -4,8 +4,21 @@ from bs4 import BeautifulSoup
 from urllib.parse import urlparse
 import json
 import os
-from ai_recipe_extractor import AIRecipeExtractor
-from instagram_api import get_instagram_api
+
+# Try to import optional modules, fall back gracefully if not available
+try:
+    from ai_recipe_extractor import AIRecipeExtractor
+    AI_EXTRACTION_AVAILABLE = True
+except ImportError:
+    AI_EXTRACTION_AVAILABLE = False
+    AIRecipeExtractor = None
+
+try:
+    from instagram_api import get_instagram_api
+    INSTAGRAM_API_AVAILABLE = True
+except ImportError:
+    INSTAGRAM_API_AVAILABLE = False
+    get_instagram_api = None
 
 def extract_recipe(url):
     """
@@ -26,6 +39,17 @@ def extract_from_instagram_enhanced(url):
     Enhanced Instagram extraction using authenticated API + AI with exact text preservation
     """
     try:
+        # Check if required modules are available
+        if not AI_EXTRACTION_AVAILABLE or not INSTAGRAM_API_AVAILABLE:
+            return {
+                'title': 'Instagram Recipe',
+                'ingredients': 'Please add ingredients manually',
+                'instructions': 'Please add instructions manually',
+                'source_url': url,
+                'image_url': '',
+                'message': 'Instagram extraction not available in this deployment'
+            }
+        
         # Initialize AI extractor
         ai_extractor = AIRecipeExtractor()
         
@@ -134,7 +158,7 @@ def extract_from_pinterest_enhanced(url):
         description_text = description.get('content', '') if description else ''
         
         # If we found some text, try AI extraction
-        if description_text:
+        if description_text and AI_EXTRACTION_AVAILABLE:
             ai_extractor = AIRecipeExtractor()
             ai_result = ai_extractor.extract_from_text(description_text, "pinterest")
             

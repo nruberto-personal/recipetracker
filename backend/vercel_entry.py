@@ -47,5 +47,9 @@ except ImportError as e:
 if app is None:
     raise ImportError("Could not import Flask app from any method")
 
+# Ensure the app is properly configured for Vercel
+app.config['ENV'] = 'production'
+
 # This is the entry point that Vercel will use
+# For Vercel Python, we need to expose the app directly
 handler = app
