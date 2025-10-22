@@ -2,8 +2,25 @@ import os
 import json
 from pathlib import Path
 from typing import Dict, List, Optional
-from instagrapi import Client
-from instagrapi.exceptions import LoginRequired, ClientError
+"""
+Instagram API helper.
+
+On Vercel we don't ship heavy optional deps like instagrapi. To keep the
+backend importable, we gracefully degrade if instagrapi isn't available.
+"""
+
+# Optional dependency: instagrapi
+try:
+    from instagrapi import Client
+    from instagrapi.exceptions import LoginRequired, ClientError
+    INSTAGRAPI_AVAILABLE = True
+except Exception as _e:  # ImportError or other env issues
+    Client = None  # type: ignore
+    class LoginRequired(Exception):
+        pass
+    class ClientError(Exception):
+        pass
+    INSTAGRAPI_AVAILABLE = False
 
 
 class InstagramAPI:
@@ -18,7 +35,16 @@ class InstagramAPI:
         self.username = os.getenv('INSTAGRAM_USERNAME')
         self.password = os.getenv('INSTAGRAM_PASSWORD')
         self.is_authenticated = False
-        self.session_file = Path(__file__).parent / 'instagram_session.json'
+        # Use writable location on Vercel
+        if os.getenv('VERCEL'):
+            self.session_file = Path('/tmp/instagram_session.json')
+        else:
+            self.session_file = Path(__file__).parent / 'instagram_session.json'
+        
+        # If instagrapi is not installed (e.g., on Vercel), skip initialization
+        if not INSTAGRAPI_AVAILABLE:
+            print("Instagram API: instagrapi not installed - IG features disabled")
+            return
         
         if self.username and self.password:
             self._initialize_client()
@@ -62,6 +88,17 @@ class InstagramAPI:
         Fetch reel data including caption, comments, and media URLs.
         Returns dict with: caption, comments, image_url, video_url, author, is_authenticated
         """
+        if not INSTAGRAPI_AVAILABLE:
+            return {
+                'caption': '',
+                'comments': [],
+                'image_url': '',
+                'video_url': '',
+                'author': '',
+                'is_authenticated': False,
+                'error': 'Instagram integration is disabled on this deployment'
+            }
+        
         if not self.is_authenticated:
             return {
                 'caption': '',
