@@ -50,6 +50,10 @@ if app is None:
 # Ensure the app is properly configured for Vercel
 app.config['ENV'] = 'production'
 
-# This is the entry point that Vercel will use
-# For Vercel Python, we need to expose the app directly
-handler = app
+# Create a proper handler function for Vercel
+def handler(request):
+    """Vercel handler function"""
+    return app(request)
+
+# Also expose the app directly for compatibility
+handler.app = app
