@@ -190,6 +190,25 @@
   margin-top: 0.25rem;
 }
 
+
+
+/* Status indicators for different result types */
+.result-item.video_required {
+  border-left-color: #8b5cf6;
+  background: #f3f4f6;
+}
+
+.result-item.video_required .result-icon {
+  color: #8b5cf6;
+}
+
+.result-message {
+  font-size: 0.75rem;
+  color: #6b7280;
+  margin-top: 0.25rem;
+  font-style: italic;
+}
+
 @media (max-width: 768px) {
   .batch-import-actions {
     flex-direction: column;
@@ -199,6 +218,23 @@
     flex-direction: column;
     align-items: flex-start;
     gap: 0.5rem;
+  }
+
+  .link-preview-dialog,
+  .video-approval-dialog {
+    width: 95%;
+    padding: 1.5rem;
+  }
+
+  .link-preview-item,
+  .video-approval-item {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+
+  .link-type {
+    min-width: auto;
   }
 }
 

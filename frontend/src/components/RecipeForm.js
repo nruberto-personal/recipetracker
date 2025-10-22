@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import './RecipeForm.css';
+import { api } from '../utils/api';
 import ManualTextInput from './ManualTextInput';
 
 function RecipeForm({ recipe, onSubmit, onCancel }) {
@@ -42,7 +43,7 @@ function RecipeForm({ recipe, onSubmit, onCancel }) {
     setExtracting(true);
     setStatusMessage('Auto-extracting recipe…');
     try {
-      const response = await fetch('http://localhost:5000/api/extract', {
+      const response = await fetch(api.extract, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -119,7 +120,7 @@ function RecipeForm({ recipe, onSubmit, onCancel }) {
     setStatusMessage('Starting video analysis...');
 
     try {
-      const response = await fetch('http://localhost:5000/api/extract-with-video', {
+      const response = await fetch(api.extractWithVideo, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -180,12 +181,47 @@ function RecipeForm({ recipe, onSubmit, onCancel }) {
     }
   };
 
-  const handleSubmit = (e) => {
+  const checkForDuplicateUrl = async (url) => {
+    if (!url) return false;
+    
+    try {
+      const response = await fetch(api.checkDuplicates, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ urls: [url] }),
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        return data.duplicates && data.duplicates.length > 0;
+      }
+      return false;
+    } catch (error) {
+      console.error('Error checking for duplicate URL:', error);
+      return false;
+    }
+  };
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!formData.title.trim()) {
       alert('Please enter a recipe title');
       return;
     }
+
+    // Check for duplicate URL if source_url is provided
+    if (formData.source_url) {
+      const isDuplicate = await checkForDuplicateUrl(formData.source_url);
+      if (isDuplicate) {
+        const proceed = window.confirm(
+          `A recipe with this URL already exists in your collection:\n\n${formData.source_url}\n\nDo you want to add it anyway?`
+        );
+        if (!proceed) {
+          return;
+        }
+      }
+    }
+
     onSubmit(formData);
   };
 

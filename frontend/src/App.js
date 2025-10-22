@@ -5,8 +5,7 @@ import RecipeForm from './components/RecipeForm';
 import SearchBar from './components/SearchBar';
 import BatchImport from './components/BatchImport';
 import UsageMonitor from './components/UsageMonitor';
-
-const API_URL = 'http://localhost:5000/api';
+import { api } from './utils/api';
 
 function App() {
   const [recipes, setRecipes] = useState([]);
@@ -23,7 +22,7 @@ function App() {
   const fetchRecipes = async (searchTerm = '', ingredientFilter = '') => {
     try {
       setLoading(true);
-      let url = `${API_URL}/recipes`;
+      let url = api.recipes;
       const params = new URLSearchParams();
       
       if (searchTerm) params.append('search', searchTerm);
@@ -44,7 +43,7 @@ function App() {
 
   const addRecipe = async (recipeData) => {
     try {
-      const response = await fetch(`${API_URL}/recipes`, {
+      const response = await fetch(api.recipes, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -63,7 +62,7 @@ function App() {
 
   const updateRecipe = async (id, recipeData) => {
     try {
-      const response = await fetch(`${API_URL}/recipes/${id}`, {
+      const response = await fetch(`${api.recipes}/${id}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -86,7 +85,7 @@ function App() {
     }
     
     try {
-      const response = await fetch(`${API_URL}/recipes/${id}`, {
+      const response = await fetch(`${api.recipes}/${id}`, {
         method: 'DELETE',
       });
       

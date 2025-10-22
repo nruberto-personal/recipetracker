@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import './UsageMonitor.css';
+import { api } from '../utils/api';
 
 function UsageMonitor() {
   const [usage, setUsage] = useState(null);
@@ -12,7 +13,7 @@ function UsageMonitor() {
 
   const fetchUsage = async () => {
     try {
-      const response = await fetch('http://localhost:5000/api/usage');
+      const response = await fetch(api.usage);
       if (response.ok) {
         const data = await response.json();
         setUsage(data);
@@ -30,7 +31,7 @@ function UsageMonitor() {
     }
     
     try {
-      const response = await fetch('http://localhost:5000/api/usage/reset', {
+      const response = await fetch(`${api.usage}/reset`, {
         method: 'POST',
       });
       
