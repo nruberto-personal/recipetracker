@@ -11,7 +11,11 @@ from typing import Dict, Tuple
 
 class TokenMonitor:
     def __init__(self):
-        self.usage_file = 'token_usage.json'
+        # Use /tmp directory on Vercel (read-only filesystem elsewhere)
+        if os.environ.get('VERCEL'):
+            self.usage_file = '/tmp/token_usage.json'
+        else:
+            self.usage_file = 'token_usage.json'
         self.daily_limit = int(os.getenv('DAILY_TOKEN_LIMIT', '500000'))  # Default: ~$0.30/day with GPT-4o-mini
         self.hourly_limit = int(os.getenv('HOURLY_TOKEN_LIMIT', '100000'))  # Default: ~$0.06/hour with GPT-4o-mini
         self.request_limit = int(os.getenv('REQUEST_TOKEN_LIMIT', '10000'))  # Default: ~$0.006/request with GPT-4o-mini
