@@ -34,6 +34,7 @@ class InstagramAPI:
         self.client = None
         self.username = os.getenv('INSTAGRAM_USERNAME')
         self.password = os.getenv('INSTAGRAM_PASSWORD')
+        self.session_id = os.getenv('INSTAGRAM_SESSION_ID')
         self.is_authenticated = False
         # Use writable location on Vercel
         if os.getenv('VERCEL'):
@@ -46,6 +47,25 @@ class InstagramAPI:
             print("Instagram API: instagrapi not installed - IG features disabled")
             return
         
+        # Prefer session id if provided (avoids interactive challenges)
+        if self.session_id:
+            try:
+                self.client = Client()
+                self.client.delay_range = [1, 3]
+                print("Instagram API: Logging in via session id...")
+                self.client.login_by_sessionid(self.session_id)
+                # Save settings for reuse during this cold start
+                try:
+                    self.client.dump_settings(self.session_file)
+                except Exception:
+                    pass
+                self.is_authenticated = True
+                print("Instagram API: Session id login successful")
+                return
+            except Exception as e:
+                print(f"Instagram API: session id login failed: {e}")
+                # Fall through to username/password
+
         if self.username and self.password:
             self._initialize_client()
     
