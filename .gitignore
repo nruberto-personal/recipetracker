@@ -12,10 +12,12 @@ ENV/
 dist/
 build/
 
-# Database - REMOVED: recipes.db will be tracked for personal use
+# Database
+# If using MongoDB everywhere, uncomment these lines:
 # *.db
 # *.sqlite
 # *.sqlite3
+# recipes.db.backup
 
 # Environment variables
 .env

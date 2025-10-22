@@ -1,29 +1,12 @@
 from flask import Flask, request, jsonify
 from flask_cors import CORS
-import sqlite3
 import json
 import re
 from datetime import datetime
+from recipe_extractor import extract_recipe
 import os
 from dotenv import load_dotenv
-
-# Try to import recipe extraction modules, fall back gracefully if not available
-try:
-    from recipe_extractor import extract_recipe
-    RECIPE_EXTRACTION_AVAILABLE = True
-except ImportError as e:
-    print(f"Recipe extraction not available: {e}")
-    RECIPE_EXTRACTION_AVAILABLE = False
-    
-    def extract_recipe(url):
-        return {
-            'title': 'Recipe from URL',
-            'ingredients': 'Please add ingredients manually',
-            'instructions': 'Please add instructions manually',
-            'source_url': url,
-            'image_url': '',
-            'message': 'Recipe extraction temporarily unavailable'
-        }
+from db_manager import db_manager
 
 # Load environment variables
 load_dotenv()
@@ -31,57 +14,14 @@ load_dotenv()
 app = Flask(__name__)
 CORS(app)
 
-DATABASE = 'recipes.db'
-
-def get_db():
-    conn = sqlite3.connect(DATABASE)
-    conn.row_factory = sqlite3.Row
-    return conn
-
-def init_db():
-    with app.app_context():
-        db = get_db()
-        db.execute('''
-            CREATE TABLE IF NOT EXISTS recipes (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                title TEXT NOT NULL,
-                ingredients TEXT,
-                instructions TEXT,
-                source_url TEXT,
-                image_url TEXT,
-                tags TEXT,
-                notes TEXT,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-        ''')
-        db.commit()
-
 @app.route('/api/recipes', methods=['GET'])
 def get_recipes():
     """Get all recipes with optional search/filter"""
     search = request.args.get('search', '')
     ingredient_filter = request.args.get('ingredient', '')
     
-    db = get_db()
-    
-    if ingredient_filter:
-        # Search by ingredient
-        query = "SELECT * FROM recipes WHERE ingredients LIKE ? ORDER BY created_at DESC"
-        recipes = db.execute(query, (f'%{ingredient_filter}%',)).fetchall()
-    elif search:
-        # General search across title, ingredients, and instructions
-        query = """
-            SELECT * FROM recipes 
-            WHERE title LIKE ? OR ingredients LIKE ? OR instructions LIKE ?
-            ORDER BY created_at DESC
-        """
-        search_term = f'%{search}%'
-        recipes = db.execute(query, (search_term, search_term, search_term)).fetchall()
-    else:
-        # Get all recipes
-        recipes = db.execute('SELECT * FROM recipes ORDER BY created_at DESC').fetchall()
-    
-    return jsonify([dict(recipe) for recipe in recipes])
+    recipes = db_manager.get_all_recipes(search=search, ingredient_filter=ingredient_filter)
+    return jsonify(recipes)
 
 def _sanitize_field(value):
     """Convert any field to string for database storage"""
@@ -108,69 +48,48 @@ def add_recipe():
         if data.get('source_url') and data.get('ingredients'):
             print("Skipping extraction - recipe already extracted")
     
-    db = get_db()
-    cursor = db.execute('''
-        INSERT INTO recipes (title, ingredients, instructions, source_url, image_url, tags, notes)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-    ''', (
-        _sanitize_field(data.get('title', 'Untitled Recipe')),
-        _sanitize_field(data.get('ingredients', '')),
-        _sanitize_field(data.get('instructions', '')),
-        _sanitize_field(data.get('source_url', '')),
-        _sanitize_field(data.get('image_url', '')),
-        _sanitize_field(data.get('tags', '')),
-        _sanitize_field(data.get('notes', ''))
-    ))
-    db.commit()
+    # Sanitize fields
+    recipe_data = {
+        'title': _sanitize_field(data.get('title', 'Untitled Recipe')),
+        'ingredients': _sanitize_field(data.get('ingredients', '')),
+        'instructions': _sanitize_field(data.get('instructions', '')),
+        'source_url': _sanitize_field(data.get('source_url', '')),
+        'image_url': _sanitize_field(data.get('image_url', '')),
+        'tags': _sanitize_field(data.get('tags', '')),
+        'notes': _sanitize_field(data.get('notes', ''))
+    }
     
-    recipe_id = cursor.lastrowid
-    recipe = db.execute('SELECT * FROM recipes WHERE id = ?', (recipe_id,)).fetchone()
-    
-    return jsonify(dict(recipe)), 201
+    recipe = db_manager.add_recipe(recipe_data)
+    return jsonify(recipe), 201
 
-@app.route('/api/recipes/<int:recipe_id>', methods=['GET'])
+@app.route('/api/recipes/<recipe_id>', methods=['GET'])
 def get_recipe(recipe_id):
     """Get a single recipe by ID"""
-    db = get_db()
-    recipe = db.execute('SELECT * FROM recipes WHERE id = ?', (recipe_id,)).fetchone()
+    recipe = db_manager.get_recipe(recipe_id)
     
     if recipe is None:
         return jsonify({'error': 'Recipe not found'}), 404
     
-    return jsonify(dict(recipe))
+    return jsonify(recipe)
 
-@app.route('/api/recipes/<int:recipe_id>', methods=['PUT'])
+@app.route('/api/recipes/<recipe_id>', methods=['PUT'])
 def update_recipe(recipe_id):
     """Update a recipe"""
     data = request.json
-    db = get_db()
+    recipe = db_manager.update_recipe(recipe_id, data)
     
-    db.execute('''
-        UPDATE recipes 
-        SET title = ?, ingredients = ?, instructions = ?, source_url = ?, 
-            image_url = ?, tags = ?, notes = ?
-        WHERE id = ?
-    ''', (
-        data.get('title'),
-        data.get('ingredients'),
-        data.get('instructions'),
-        data.get('source_url'),
-        data.get('image_url'),
-        data.get('tags'),
-        data.get('notes'),
-        recipe_id
-    ))
-    db.commit()
+    if recipe is None:
+        return jsonify({'error': 'Recipe not found'}), 404
     
-    recipe = db.execute('SELECT * FROM recipes WHERE id = ?', (recipe_id,)).fetchone()
-    return jsonify(dict(recipe))
+    return jsonify(recipe)
 
-@app.route('/api/recipes/<int:recipe_id>', methods=['DELETE'])
+@app.route('/api/recipes/<recipe_id>', methods=['DELETE'])
 def delete_recipe(recipe_id):
     """Delete a recipe"""
-    db = get_db()
-    db.execute('DELETE FROM recipes WHERE id = ?', (recipe_id,))
-    db.commit()
+    success = db_manager.delete_recipe(recipe_id)
+    
+    if not success:
+        return jsonify({'error': 'Recipe not found'}), 404
     
     return jsonify({'message': 'Recipe deleted'}), 200
 
@@ -203,14 +122,8 @@ def extract_with_video_analysis():
         return jsonify({'error': 'Video analysis only available for Instagram reels'}), 400
     
     try:
-        try:
-            from ai_recipe_extractor import AIRecipeExtractor
-            from instagram_api import get_instagram_api
-        except ImportError as e:
-            return jsonify({
-                'error': 'AI extraction not available in this deployment',
-                'message': 'Please add recipe details manually'
-            }), 503
+        from ai_recipe_extractor import AIRecipeExtractor
+        from instagram_api import get_instagram_api
         
         # Initialize AI extractor
         ai_extractor = AIRecipeExtractor()
@@ -310,14 +223,8 @@ def extract_from_text():
         return jsonify({'error': 'Text is required'}), 400
     
     try:
-        try:
-            from ai_recipe_extractor import AIRecipeExtractor
-            from token_monitor import token_monitor
-        except ImportError as e:
-            return jsonify({
-                'error': 'AI text extraction not available in this deployment',
-                'message': 'Please add recipe details manually'
-            }), 503
+        from ai_recipe_extractor import AIRecipeExtractor
+        from token_monitor import token_monitor
         
         # Check token limits before processing
         estimated_tokens = token_monitor.estimate_tokens(text) + 1000
@@ -389,20 +296,8 @@ def reset_usage():
 @app.route('/api/ingredients', methods=['GET'])
 def get_all_ingredients():
     """Get a list of all unique ingredients across all recipes"""
-    db = get_db()
-    recipes = db.execute('SELECT ingredients FROM recipes').fetchall()
-    
-    all_ingredients = set()
-    for recipe in recipes:
-        if recipe['ingredients']:
-            # Split by newlines and clean up
-            ingredients = recipe['ingredients'].split('\n')
-            for ingredient in ingredients:
-                ingredient = ingredient.strip()
-                if ingredient:
-                    all_ingredients.add(ingredient.lower())
-    
-    return jsonify(sorted(list(all_ingredients)))
+    ingredients = db_manager.get_all_ingredients()
+    return jsonify(ingredients)
 
 @app.route('/api/recipes/check-duplicates', methods=['POST'])
 def check_duplicate_urls():
@@ -413,14 +308,7 @@ def check_duplicate_urls():
     if not urls:
         return jsonify({'duplicates': []})
     
-    db = get_db()
-    
-    # Create placeholders for the SQL query
-    placeholders = ','.join(['?' for _ in urls])
-    query = f"SELECT source_url FROM recipes WHERE source_url IN ({placeholders})"
-    
-    existing_recipes = db.execute(query, urls).fetchall()
-    existing_urls = [recipe['source_url'] for recipe in existing_recipes]
+    existing_urls = db_manager.check_duplicate_urls(urls)
     
     return jsonify({
         'duplicates': existing_urls,
@@ -429,6 +317,5 @@ def check_duplicate_urls():
     })
 
 if __name__ == '__main__':
-    init_db()
     app.run(debug=True, port=5000)
 

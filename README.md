@@ -2,6 +2,25 @@
 
 A beautiful, modern web application for managing your recipe collection with smart recipe extraction from Instagram, Pinterest, and cooking websites.
 
+## 🚀 Recommended Setup: MongoDB Everywhere
+
+**For the best experience, use MongoDB for both local development and production:**
+
+✅ Same data everywhere - work from multiple computers  
+✅ Add recipes locally → instantly available on production  
+✅ Add recipes on production → instantly available locally  
+✅ Free forever (MongoDB Atlas free tier)  
+
+**Quick Setup (5 minutes):**
+1. Follow `MONGODB_SETUP.md` to create your free MongoDB Atlas cluster
+2. Add `MONGODB_URI` to your `.env` file (see `env.example`)
+3. Run `python backend/migrate_to_mongodb.py` to migrate existing recipes
+4. Start developing - same data everywhere! 🎉
+
+See `LOCAL_MONGODB_SETUP.md` for detailed instructions.
+
+---
+
 ## Features
 
 - 🔍 **Smart Search**: Search recipes by name, ingredient, or any keyword

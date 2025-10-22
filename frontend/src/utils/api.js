@@ -1,5 +1,8 @@
 // API utility functions
-const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
+// In production (Vercel), use relative path. In development, use localhost
+const API_BASE_URL = process.env.NODE_ENV === 'production' 
+  ? '/api'  // Relative path for production (Vercel)
+  : (process.env.REACT_APP_API_URL || 'http://localhost:5000/api');
 
 export const api = {
   recipes: `${API_BASE_URL}/recipes`,
