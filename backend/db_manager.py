@@ -46,14 +46,20 @@ class DatabaseManager:
                 except Exception:
                     pass
 
-                self.client = MongoClient(
-                    self.mongodb_uri,
-                    tlsAllowInvalidCertificates=tls_allow_invalid,
-                    tlsInsecure=tls_insecure,
+                # Build kwargs without specifying mutually exclusive TLS flags together
+                mongo_kwargs = dict(
                     connectTimeoutMS=connect_timeout_ms,
                     socketTimeoutMS=socket_timeout_ms,
-                    serverSelectionTimeoutMS=30000
+                    serverSelectionTimeoutMS=30000,
                 )
+                if tls_insecure:
+                    mongo_kwargs['tlsInsecure'] = True
+                    logging.info("MongoDB TLS mode: tlsInsecure=true")
+                elif tls_allow_invalid:
+                    mongo_kwargs['tlsAllowInvalidCertificates'] = True
+                    logging.info("MongoDB TLS mode: tlsAllowInvalidCertificates=true")
+
+                self.client = MongoClient(self.mongodb_uri, **mongo_kwargs)
                 # Test connection
                 self.client.admin.command('ping')
                 self.db = self.client['recipetracker']
