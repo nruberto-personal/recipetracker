@@ -12,10 +12,10 @@ ENV/
 dist/
 build/
 
-# Database
-*.db
-*.sqlite
-*.sqlite3
+# Database - REMOVED: recipes.db will be tracked for personal use
+# *.db
+# *.sqlite
+# *.sqlite3
 
 # Environment variables
 .env
