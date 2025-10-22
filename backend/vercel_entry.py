@@ -2,16 +2,15 @@
 import sys
 import os
 
-# Add the backend directory to Python path so imports work
+# Ensure backend directory is importable
 sys.path.insert(0, os.path.dirname(__file__))
 
-from app import app
+from app import app  # Flask WSGI application
 from db_manager import db_manager
 
-# Database initialization happens automatically in db_manager
-# If MONGODB_URI is set, uses MongoDB
-# Otherwise, uses SQLite (with automatic /tmp handling on Vercel)
+# Log which database backend is active
 print(f"Database initialized: {'MongoDB' if db_manager.use_mongodb else 'SQLite'}")
 
-# This is the entry point that Vercel will use
-handler = app
+# Export the WSGI app as `app` for @vercel/python
+# Do NOT export `handler` to avoid mis-detection as a BaseHTTPRequestHandler
+# The runtime will look for `app` by default for WSGI
