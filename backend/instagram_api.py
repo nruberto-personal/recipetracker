@@ -55,7 +55,7 @@ class InstagramAPI:
             try:
                 self.client = Client()
                 self.client.delay_range = [1, 3]
-                print("Instagram API: Logging in via session id...")
+                logger.info("Instagram API: Logging in via session id...")
                 self.client.login_by_sessionid(self.session_id)
                 # Save settings for reuse during this cold start
                 try:
@@ -63,14 +63,18 @@ class InstagramAPI:
                 except Exception:
                     pass
                 self.is_authenticated = True
-                print("Instagram API: Session id login successful")
+                logger.info("Instagram API: Session id login successful")
                 return
             except Exception as e:
-                print(f"Instagram API: session id login failed: {e}")
-                # Fall through to username/password
+                logger.error("Instagram API: session id login failed: %s - Generate a fresh session ID locally and update INSTAGRAM_SESSION_ID env var", e)
+                # Fall through to username/password (but skip on Vercel)
 
         if self.username and self.password:
-            self._initialize_client()
+            # On Vercel, skip username/password login to avoid interactive challenges
+            if os.getenv('VERCEL'):
+                logger.warning("Instagram username/password login skipped on Vercel (use INSTAGRAM_SESSION_ID to avoid challenges)")
+            else:
+                self._initialize_client()
     
     def _initialize_client(self):
         """Initialize the Instagram client with persistent session"""
