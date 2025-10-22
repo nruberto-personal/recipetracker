@@ -1,4 +1,10 @@
 # Vercel entry point for the Flask app
+import sys
+import os
+
+# Add the backend directory to Python path so imports work
+sys.path.insert(0, os.path.dirname(__file__))
+
 from app import app
 from db_manager import db_manager
 
