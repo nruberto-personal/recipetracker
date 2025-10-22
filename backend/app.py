@@ -1,4 +1,5 @@
 from flask import Flask, request, jsonify
+import logging
 from flask_cors import CORS
 import json
 import re
@@ -14,12 +15,16 @@ load_dotenv()
 app = Flask(__name__)
 CORS(app)
 
+# Structured, concise logging for Vercel
+logging.basicConfig(level=logging.INFO, format='[%(levelname)s] %(asctime)s %(name)s: %(message)s')
+logger = logging.getLogger("api")
+
 @app.route('/api/recipes', methods=['GET'])
 def get_recipes():
     """Get all recipes with optional search/filter"""
     search = request.args.get('search', '')
     ingredient_filter = request.args.get('ingredient', '')
-    
+    logger.info("GET /api/recipes search=%s ingredient=%s", search, ingredient_filter)
     recipes = db_manager.get_all_recipes(search=search, ingredient_filter=ingredient_filter)
     return jsonify(recipes)
 
@@ -35,6 +40,7 @@ def _sanitize_field(value):
 def add_recipe():
     """Add a new recipe"""
     data = request.json
+    logger.info("POST /api/recipes body_keys=%s", list(data.keys()) if isinstance(data, dict) else type(data))
     
     # Only extract if URL is provided AND recipe data is empty (not already extracted)
     # This avoids redundant AI calls when user already clicked "Extract"
@@ -65,6 +71,7 @@ def add_recipe():
 @app.route('/api/recipes/<recipe_id>', methods=['GET'])
 def get_recipe(recipe_id):
     """Get a single recipe by ID"""
+    logger.info("GET /api/recipes/%s", recipe_id)
     recipe = db_manager.get_recipe(recipe_id)
     
     if recipe is None:
@@ -76,6 +83,7 @@ def get_recipe(recipe_id):
 def update_recipe(recipe_id):
     """Update a recipe"""
     data = request.json
+    logger.info("PUT /api/recipes/%s body_keys=%s", recipe_id, list(data.keys()) if isinstance(data, dict) else type(data))
     recipe = db_manager.update_recipe(recipe_id, data)
     
     if recipe is None:
@@ -86,6 +94,7 @@ def update_recipe(recipe_id):
 @app.route('/api/recipes/<recipe_id>', methods=['DELETE'])
 def delete_recipe(recipe_id):
     """Delete a recipe"""
+    logger.info("DELETE /api/recipes/%s", recipe_id)
     success = db_manager.delete_recipe(recipe_id)
     
     if not success:
@@ -98,6 +107,7 @@ def extract_from_url():
     """Extract recipe data from a URL without saving"""
     data = request.json
     url = data.get('url')
+    logger.info("POST /api/extract url=%s", url)
     
     if not url:
         return jsonify({'error': 'URL is required'}), 400
@@ -114,6 +124,7 @@ def extract_with_video_analysis():
     """Extract recipe data with video analysis for Instagram reels"""
     data = request.json
     url = data.get('url')
+    logger.info("POST /api/extract-with-video url=%s", url)
     
     if not url:
         return jsonify({'error': 'URL is required'}), 400
@@ -218,6 +229,7 @@ def extract_from_text():
     text = data.get('text')
     source_type = data.get('source_type', 'general')
     source_url = data.get('source_url', '')
+    logger.info("POST /api/extract-text source=%s url=%s text_len=%s", source_type, source_url, len(text) if text else 0)
     
     if not text:
         return jsonify({'error': 'Text is required'}), 400
@@ -279,8 +291,11 @@ def get_usage_summary():
     """Get current token usage summary"""
     try:
         from token_monitor import token_monitor
-        return jsonify(token_monitor.get_usage_summary())
+        summary = token_monitor.get_usage_summary()
+        logger.info("GET /api/usage daily=%s hourly=%s total_cost=%s", summary.get('daily',{}).get('tokens_used'), summary.get('hourly',{}).get('tokens_used'), summary.get('total_cost'))
+        return jsonify(summary)
     except Exception as e:
+        logger.exception("/api/usage error: %s", e)
         return jsonify({'error': str(e)}), 500
 
 @app.route('/api/usage/reset', methods=['POST'])
@@ -289,14 +304,17 @@ def reset_usage():
     try:
         from token_monitor import token_monitor
         token_monitor.reset_usage()
+        logger.info("POST /api/usage/reset - reset done")
         return jsonify({'message': 'Usage data reset successfully'})
     except Exception as e:
+        logger.exception("/api/usage/reset error: %s", e)
         return jsonify({'error': str(e)}), 500
 
 @app.route('/api/ingredients', methods=['GET'])
 def get_all_ingredients():
     """Get a list of all unique ingredients across all recipes"""
     ingredients = db_manager.get_all_ingredients()
+    logger.info("GET /api/ingredients count=%s", len(ingredients))
     return jsonify(ingredients)
 
 @app.route('/api/recipes/check-duplicates', methods=['POST'])
@@ -304,6 +322,7 @@ def check_duplicate_urls():
     """Check if any of the provided URLs already exist in the database"""
     data = request.json
     urls = data.get('urls', [])
+    logger.info("POST /api/recipes/check-duplicates total=%s", len(urls))
     
     if not urls:
         return jsonify({'duplicates': []})
@@ -315,6 +334,16 @@ def check_duplicate_urls():
         'total_checked': len(urls),
         'duplicates_found': len(existing_urls)
     })
+
+@app.route('/api/health', methods=['GET'])
+def health():
+    """Simple health endpoint with backend status."""
+    try:
+        backend = 'mongodb' if db_manager.use_mongodb else 'sqlite'
+        return jsonify({'ok': True, 'backend': backend}), 200
+    except Exception as e:
+        logger.exception("/api/health error: %s", e)
+        return jsonify({'ok': False, 'error': str(e)}), 500
 
 if __name__ == '__main__':
     app.run(debug=True, port=5000)

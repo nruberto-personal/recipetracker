@@ -5,6 +5,8 @@ Automatically detects which database to use based on environment variables
 
 import os
 import sqlite3
+import logging
+from urllib.parse import urlparse
 from datetime import datetime
 from typing import List, Dict, Optional
 from pymongo import MongoClient
@@ -16,34 +18,53 @@ class DatabaseManager:
         self.use_mongodb = bool(self.mongodb_uri)
         
         if self.use_mongodb:
-            print("Using MongoDB for production")
+            logging.info("Using MongoDB for production")
             try:
-                # Allow opting into relaxed/tuned TLS if needed via env vars
-                tlsAllowInvalidCertificates = os.getenv('MONGODB_TLS_ALLOW_INVALID_CERTS', 'false').lower() == 'true'
-                tlsInsecure = os.getenv('MONGODB_TLS_INSECURE', 'false').lower() == 'true'
-                connectTimeoutMS = int(os.getenv('MONGODB_CONNECT_TIMEOUT_MS', '20000'))
-                socketTimeoutMS = int(os.getenv('MONGODB_SOCKET_TIMEOUT_MS', '20000'))
+                # Read TLS/timeout tuning flags from env
+                tls_allow_invalid = os.getenv('MONGODB_TLS_ALLOW_INVALID_CERTS', 'false').lower() == 'true'
+                tls_insecure = os.getenv('MONGODB_TLS_INSECURE', 'false').lower() == 'true'
+                connect_timeout_ms = int(os.getenv('MONGODB_CONNECT_TIMEOUT_MS', '20000'))
+                socket_timeout_ms = int(os.getenv('MONGODB_SOCKET_TIMEOUT_MS', '20000'))
+
+                # Resolve conflict: these two cannot be true at the same time
+                if tls_allow_invalid and tls_insecure:
+                    logging.warning(
+                        "Both MONGODB_TLS_ALLOW_INVALID_CERTS and MONGODB_TLS_INSECURE are true; "
+                        "disabling tlsAllowInvalidCertificates and keeping tlsInsecure=true to satisfy driver constraints."
+                    )
+                    tls_allow_invalid = False
+
+                # Sanitize URI for logs (mask credentials)
+                try:
+                    parsed = urlparse(self.mongodb_uri)
+                    netloc_masked = parsed.hostname or 'unknown-host'
+                    logging.info(
+                        "MongoDB connection options | host=%s tlsInsecure=%s tlsAllowInvalid=%s "
+                        "connectTimeoutMS=%s socketTimeoutMS=%s",
+                        netloc_masked, tls_insecure, tls_allow_invalid, connect_timeout_ms, socket_timeout_ms
+                    )
+                except Exception:
+                    pass
 
                 self.client = MongoClient(
                     self.mongodb_uri,
-                    tlsAllowInvalidCertificates=tlsAllowInvalidCertificates,
-                    tlsInsecure=tlsInsecure,
-                    connectTimeoutMS=connectTimeoutMS,
-                    socketTimeoutMS=socketTimeoutMS,
+                    tlsAllowInvalidCertificates=tls_allow_invalid,
+                    tlsInsecure=tls_insecure,
+                    connectTimeoutMS=connect_timeout_ms,
+                    socketTimeoutMS=socket_timeout_ms,
                     serverSelectionTimeoutMS=30000
                 )
                 # Test connection
                 self.client.admin.command('ping')
                 self.db = self.client['recipetracker']
                 self.recipes = self.db['recipes']
-                print("MongoDB connected successfully!")
-            except ConnectionFailure as e:
-                print(f"MongoDB connection failed: {e}")
-                print("Falling back to SQLite")
+                logging.info("MongoDB connected successfully!")
+            except Exception as e:
+                logging.exception("MongoDB connection failed; falling back to SQLite: %s", e)
                 self.use_mongodb = False
                 self._init_sqlite()
         else:
-            print("Using SQLite for local development")
+            logging.info("Using SQLite for local development")
             self._init_sqlite()
     
     def _init_sqlite(self):
