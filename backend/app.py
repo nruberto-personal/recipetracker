@@ -4,9 +4,26 @@ import sqlite3
 import json
 import re
 from datetime import datetime
-from recipe_extractor import extract_recipe
 import os
 from dotenv import load_dotenv
+
+# Try to import recipe extraction modules, fall back gracefully if not available
+try:
+    from recipe_extractor import extract_recipe
+    RECIPE_EXTRACTION_AVAILABLE = True
+except ImportError as e:
+    print(f"Recipe extraction not available: {e}")
+    RECIPE_EXTRACTION_AVAILABLE = False
+    
+    def extract_recipe(url):
+        return {
+            'title': 'Recipe from URL',
+            'ingredients': 'Please add ingredients manually',
+            'instructions': 'Please add instructions manually',
+            'source_url': url,
+            'image_url': '',
+            'message': 'Recipe extraction temporarily unavailable'
+        }
 
 # Load environment variables
 load_dotenv()
@@ -186,8 +203,14 @@ def extract_with_video_analysis():
         return jsonify({'error': 'Video analysis only available for Instagram reels'}), 400
     
     try:
-        from ai_recipe_extractor import AIRecipeExtractor
-        from instagram_api import get_instagram_api
+        try:
+            from ai_recipe_extractor import AIRecipeExtractor
+            from instagram_api import get_instagram_api
+        except ImportError as e:
+            return jsonify({
+                'error': 'AI extraction not available in this deployment',
+                'message': 'Please add recipe details manually'
+            }), 503
         
         # Initialize AI extractor
         ai_extractor = AIRecipeExtractor()
@@ -287,8 +310,14 @@ def extract_from_text():
         return jsonify({'error': 'Text is required'}), 400
     
     try:
-        from ai_recipe_extractor import AIRecipeExtractor
-        from token_monitor import token_monitor
+        try:
+            from ai_recipe_extractor import AIRecipeExtractor
+            from token_monitor import token_monitor
+        except ImportError as e:
+            return jsonify({
+                'error': 'AI text extraction not available in this deployment',
+                'message': 'Please add recipe details manually'
+            }), 503
         
         # Check token limits before processing
         estimated_tokens = token_monitor.estimate_tokens(text) + 1000
