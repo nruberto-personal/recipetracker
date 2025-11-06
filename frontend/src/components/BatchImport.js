@@ -71,6 +71,44 @@ function BatchImport({ onClose, onImportComplete }) {
     }
   };
 
+  const isValidUrl = (string) => {
+    // Robust URL validation
+    try {
+      // Must start with http:// or https://
+      if (!string.startsWith('http://') && !string.startsWith('https://')) {
+        return false;
+      }
+      
+      // Try to parse as URL
+      const url = new URL(string);
+      
+      // Must have a valid hostname with at least one dot (e.g., instagram.com)
+      if (!url.hostname || !url.hostname.includes('.')) {
+        return false;
+      }
+      
+      // Must have a valid TLD (at least 2 characters)
+      const tldMatch = url.hostname.match(/\.([a-zA-Z]{2,})$/);
+      if (!tldMatch) {
+        return false;
+      }
+      
+      // Additional checks for common recipe sources
+      const validDomains = ['instagram.com', 'pinterest.com', 'pin.it'];
+      const isKnownDomain = validDomains.some(domain => url.hostname.includes(domain));
+      
+      // If it's a known domain, it's definitely valid
+      if (isKnownDomain) {
+        return true;
+      }
+      
+      // For other domains, just ensure it's a proper URL structure
+      return true;
+    } catch (e) {
+      return false;
+    }
+  };
+
   const checkForDuplicates = async (urlList) => {
     try {
       const response = await fetch(api.checkDuplicates, {
@@ -108,9 +146,24 @@ function BatchImport({ onClose, onImportComplete }) {
       console.log(`📋 Using ${urlList.length} manually entered URLs`);
     }
 
+    // Filter out non-URLs
+    const originalCount = urlList.length;
+    urlList = urlList.filter(url => {
+      const valid = isValidUrl(url);
+      if (!valid) {
+        console.log(`⚠️ Skipping invalid URL: ${url}`);
+      }
+      return valid;
+    });
+    
+    const filteredCount = originalCount - urlList.length;
+    if (filteredCount > 0) {
+      console.log(`🧹 Filtered out ${filteredCount} invalid URLs`);
+    }
+
     if (urlList.length === 0) {
-      console.log('❌ No URLs to process');
-      alert('Please enter at least one URL or paste text with links');
+      console.log('❌ No valid URLs to process');
+      alert('No valid URLs found. Please enter at least one valid URL (starting with http:// or https://)');
       return;
     }
 
@@ -155,10 +208,11 @@ function BatchImport({ onClose, onImportComplete }) {
     }
 
     const results = [];
+    const CONCURRENT_REQUESTS = 4; // Process 4 URLs in parallel
 
-    for (let i = 0; i < urlList.length; i++) {
-      const url = urlList[i];
-      console.log(`\n🔄 Processing URL ${i + 1}/${urlList.length}: ${url}`);
+    // Helper function to process a single URL
+    const processSingleUrl = async (url, index) => {
+      console.log(`\n🔄 Processing URL ${index + 1}/${urlList.length}: ${url}`);
       
       try {
         // Check if this is an Instagram reel that might need video extraction
@@ -201,26 +255,22 @@ function BatchImport({ onClose, onImportComplete }) {
             } else {
               // Incomplete data - needs video extraction (BLOCKED in batch mode)
               console.log('🎥 Incomplete data detected - BLOCKING video extraction in batch mode');
-              results.push({ 
+              return { 
                 url, 
                 status: 'video_required', 
                 title: 'Instagram Recipe',
                 message: 'Recipe requires video extraction - please input this link individually as computational power is heavier'
-              });
-              setProgress({ current: i + 1, total: urlList.length, results: [...results] });
-              continue;
+              };
             }
           } else {
             // If basic extraction fails, it needs video analysis (BLOCKED in batch mode)
             console.log('❌ Basic extraction failed - BLOCKING video extraction in batch mode');
-            results.push({ 
+            return { 
               url, 
               status: 'video_required', 
               title: 'Instagram Recipe',
               message: 'Recipe requires video extraction - please input this link individually as computational power is heavier'
-            });
-            setProgress({ current: i + 1, total: urlList.length, results: [...results] });
-            continue;
+            };
           }
         } else {
           console.log('🌐 Processing non-Instagram URL...');
@@ -255,26 +305,22 @@ function BatchImport({ onClose, onImportComplete }) {
             } else {
               // Skip incomplete recipes
               console.log('❌ Incomplete recipe data - skipping');
-              results.push({ 
+              return { 
                 url, 
                 status: 'error', 
                 title: 'Incomplete Recipe',
                 message: 'Could not extract complete recipe data from this URL'
-              });
-              setProgress({ current: i + 1, total: urlList.length, results: [...results] });
-              continue;
+              };
             }
           } else {
             // Skip failed extractions
             console.log('❌ Extraction failed - skipping');
-            results.push({ 
+            return { 
               url, 
               status: 'error', 
               title: 'Extraction Failed',
               message: 'Could not extract recipe from this URL'
-            });
-            setProgress({ current: i + 1, total: urlList.length, results: [...results] });
-            continue;
+            };
           }
         }
 
@@ -289,19 +335,34 @@ function BatchImport({ onClose, onImportComplete }) {
         if (addResponse.ok) {
           const addedRecipe = await addResponse.json();
           console.log(`✅ Recipe added successfully: ${addedRecipe.title || 'Untitled'}`);
-          results.push({ url, status: 'success', title: recipeData.title || 'Untitled' });
+          return { url, status: 'success', title: recipeData.title || 'Untitled' };
         } else {
           const errorText = await addResponse.text().catch(() => 'Failed to add recipe');
           console.log(`❌ Failed to add recipe: ${errorText}`);
-          results.push({ url, status: 'error', error: errorText });
+          return { url, status: 'error', error: errorText };
         }
       } catch (error) {
         console.log(`❌ Error processing URL: ${error.message}`);
-        results.push({ url, status: 'error', error: error.message });
+        return { url, status: 'error', error: error.message };
       }
+    };
 
-      console.log(`📊 Progress: ${i + 1}/${urlList.length} completed`);
-      setProgress({ current: i + 1, total: urlList.length, results: [...results] });
+    // Process URLs in batches of CONCURRENT_REQUESTS
+    for (let i = 0; i < urlList.length; i += CONCURRENT_REQUESTS) {
+      const batch = urlList.slice(i, i + CONCURRENT_REQUESTS);
+      console.log(`\n📦 Processing batch ${Math.floor(i / CONCURRENT_REQUESTS) + 1} (${batch.length} URLs in parallel)...`);
+      
+      // Process all URLs in this batch concurrently
+      const batchPromises = batch.map((url, batchIndex) => 
+        processSingleUrl(url, i + batchIndex)
+      );
+      
+      const batchResults = await Promise.all(batchPromises);
+      results.push(...batchResults);
+      
+      // Update progress after each batch completes
+      console.log(`📊 Progress: ${results.length}/${urlList.length} completed`);
+      setProgress({ current: results.length, total: urlList.length, results: [...results] });
     }
 
     setImporting(false);
